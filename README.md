@@ -15,6 +15,7 @@ A static web app in `site/` shows the results. It is hosted on Vercel and refres
 | **Results views** | Every scan and the screener switch between a sortable table and a grid of mini charts, and export to CSV |
 | **Stock page** | Trend Score 0–10 with its weekly change; Rating, Sector and Stage tiles; weekly history table (Mansfield RS, score, stage); stage history. Weekly chart: candles coloured by stage, 30-week and 10-week MAs, volume, high-volume week markers, resistance and support lines, a Mansfield RS pane with its 10-week average, and a Trend Score pane. Daily chart: 150-day and 50-day MAs. An optional **40W MA** switch (200-day on the daily chart) adds a slower trend line; it is not used for stages |
 | **Watchlists** | Several named lists stored in the browser, with import and export; alerts when a watched stock changes stage |
+| **iPhone / Android app** | On phones the site switches to an app layout: bottom tab bar, compact tables with the symbol pinned, the chart first on stock pages. In Safari, tap Share → **Add to Home Screen** to install it: it opens full screen with its own icon |
 | **Weekly report** | Written automatically: market summary, leading and lagging industries, indices, new breakouts, breakdowns and RS leaders |
 
 ## Email alerts

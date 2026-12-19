@@ -39,13 +39,19 @@ function mkChart(el, opts = {}) {
     layout: { background: { color: 'transparent' }, textColor: C.muted, fontFamily: 'IBM Plex Sans' },
     grid: { vertLines: { color: '#1a222b' }, horzLines: { color: '#1a222b' } },
     rightPriceScale: { borderColor: C.line }, timeScale: { borderColor: C.line },
-    crosshair: { mode: 0 }, ...opts,
+    crosshair: { mode: 0 },
+    handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+    handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: true },
+    ...opts,
   });
   charts.push(c); return c;
 }
 const series = (t, v) => t.map((time, i) => ({ time, value: v[i] })).filter((p) => p.value != null);
 
 /* sortable table: cols = [{k,label,fmt,cls}] */
+// columns hidden on phones to keep tables readable; all show on wider screens
+const HIDE_M = new Set(['n', 'ind', 'wk', 'rt', 'chg4', 'chg52', 'vr', 'off_hi', 'to', 'pct_above', 'pct_s4', 'top']);
+const isPhone = () => matchMedia('(max-width: 760px)').matches;
 function table(rows, cols, { sort = cols[1]?.k, desc = true, limit = 500 } = {}) {
   const id = 't' + Math.random().toString(36).slice(2, 8);
   const render = () => {
@@ -54,8 +60,8 @@ function table(rows, cols, { sort = cols[1]?.k, desc = true, limit = 500 } = {})
       if (x == null) return 1; if (y == null) return -1;
       return (x > y ? 1 : x < y ? -1 : 0) * (desc ? -1 : 1);
     }).slice(0, limit);
-    $('#' + id).innerHTML = `<table><thead><tr>${cols.map((c) => `<th data-k="${c.k}" class="${c.cls || ''}">${c.label}${c.k === sort ? (desc ? ' ↓' : ' ↑') : ''}</th>`).join('')}</tr></thead>
-      <tbody>${sorted.map((r) => `<tr data-s="${esc(r.s ?? r.ind)}">${cols.map((c) => `<td class="${c.cls || 'num'}">${c.fmt ? c.fmt(r[c.k], r) : esc(r[c.k] ?? '–')}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    $('#' + id).innerHTML = `<table><thead><tr>${cols.map((c, ci) => `<th data-k="${c.k}" class="${(c.cls || '') + (ci && HIDE_M.has(c.k) ? ' hm' : '')}">${c.label}${c.k === sort ? (desc ? ' ↓' : ' ↑') : ''}</th>`).join('')}</tr></thead>
+      <tbody>${sorted.map((r) => `<tr data-s="${esc(r.s ?? r.ind)}">${cols.map((c, ci) => `<td class="${(c.cls || 'num') + (ci && HIDE_M.has(c.k) ? ' hm' : '')}">${c.fmt ? c.fmt(r[c.k], r) : esc(r[c.k] ?? '–')}</td>`).join('')}</tr>`).join('')}</tbody></table>
       ${rows.length > limit ? `<p class="muted pad">Showing ${limit} of ${rows.length}.</p>` : ''}${rows.length ? '' : '<p class="muted pad">Nothing matches.</p>'}`;
   };
   setTimeout(() => {
@@ -96,7 +102,7 @@ async function viewMarket() {
   const m = b.market, L = b.t.length - 1;
   const s = (k) => b[k][L] ?? 0;
   app.innerHTML = `
-  <h1>Market overview</h1><p class="sub">Stage of the Indian market from breadth across every NSE stock.</p>
+  <div class="row"><div><h1>Market overview</h1><p class="sub">Stage of the Indian market from breadth across every NSE stock.</p></div><div class="spacer"></div><a class="btn" href="#/report">Weekly report →</a></div>
   <div class="grid g4">
     <div class="card kpi"><div class="l">Market stage</div><div class="verdict" style="margin-top:8px">${esc(m.verdict)}</div><div class="d muted">Nifty 500: ${badge(m.bench_stage)} ${STAGE[m.bench_stage]}</div></div>
     <div class="card kpi"><div class="l">Above 30-week MA</div><div class="v">${fmt(m.pct_above, 1)}%</div><div class="d">${num(m.pct_above_4w_change, 1)} pts in 4 weeks</div></div>
@@ -297,7 +303,7 @@ async function viewStock(sym) {
   app.innerHTML = `
   <div class="row"><h1>${esc(sym.replace('^', ''))} <span class="muted" style="font-weight:400;font-size:16px">${esc(x.n)}</span></h1><div class="spacer"></div>
     ${isIdx ? '' : `<button class="btn ${wl.has(sym) ? 'on' : ''}" id="wlb">${wl.has(sym) ? '★ In watchlist' : '☆ Add to watchlist'}</button>`}</div>
-  <div class="grid" style="grid-template-columns:minmax(260px,1fr) minmax(0,3fr);margin-top:10px">
+  <div class="grid split">
     <div>
       <div class="card"><div class="row"><h2 style="margin:0">Trend Score</h2><div class="spacer"></div>${d ? `<span class="badge ${d > 0 ? 'b2' : 'b4'}">${d > 0 ? 'RISING +' + d : 'FALLING ' + d}</span>` : '<span class="badge b0">UNCHANGED</span>'}</div>
         <div class="scale">${[...Array(11).keys()].map((i) => `<span class="${i === sc ? 'on ' + scoreCls(i) : ''}">${i}</span>`).join('')}</div>
@@ -381,7 +387,7 @@ async function viewWatchlist() {
   const syms = lists[cur];
   const alerts = changes.filter((c) => Object.values(lists).flat().includes(c.s));
   localStorage.setItem(SEEN_KEY, (await load('meta.json')).asof);
-  $('#alertdot').hidden = true;
+  $('#alertdot').hidden = true; $('#alertdot2').hidden = true;
   app.innerHTML = `<h1>Watchlists</h1><p class="sub">Saved in this browser. Stage changes this week show as alerts.</p>
   ${alerts.length ? `<div class="alert"><b>Stage changes this week:</b> ${alerts.map((a) => `<a href="${link(a.s)}"><b>${esc(a.s)}</b></a> ${badge(a.from)} → ${badge(a.to)}`).join(' &nbsp; ')}</div>` : ''}
   <div class="row" style="margin-bottom:14px"><div class="tabs" style="margin:0">${names.map((n) => `<button class="${n === cur ? 'on' : ''}" data-n="${esc(n)}">${esc(n)} <span class="muted">${lists[n].length}</span></button>`).join('')}</div>
@@ -435,7 +441,7 @@ async function route() {
     $('#asof').textContent = `week ending ${meta.asof} · ${meta.count} stocks`;
     $('#symlist').innerHTML = stocks.map((x) => `<option value="${esc(x.s)}">${esc(x.n)}</option>`).join('');
     const mine = Object.values(wl.all()).flat();
-    $('#alertdot').hidden = !(localStorage.getItem(SEEN_KEY) !== meta.asof && changes.some((c) => mine.includes(c.s)));
+    $('#alertdot2').hidden = $('#alertdot').hidden = !(localStorage.getItem(SEEN_KEY) !== meta.asof && changes.some((c) => mine.includes(c.s)));
     $('#search').onsubmit = (e) => {
       e.preventDefault();
       const q = $('#q').value.trim().toUpperCase();

@@ -80,3 +80,81 @@ table.hist td,table.hist th{padding:6px 10px}
 .mini{display:block;padding:12px}.mini:hover{border-color:var(--accent)}
 .mchart{height:220px;margin-top:6px}
 small{font-size:11px}
+
+/* ---------- layout pieces shared by all sizes ---------- */
+.split{grid-template-columns:minmax(260px,1fr) minmax(0,3fr);margin-top:10px}
+.tabbar{display:none}
+.tabs{scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.top{padding-top:max(10px,env(safe-area-inset-top))}
+a,button{touch-action:manipulation}
+
+/* ---------- tablets ---------- */
+@media (max-width:1024px){
+  .split{grid-template-columns:1fr}
+  .split>.card:last-child{order:-1}
+  .g2{grid-template-columns:1fr}
+}
+
+/* ---------- phones: app layout ---------- */
+@media (max-width:760px){
+  body{font-size:15px;overscroll-behavior-y:none}
+  .top{gap:10px;padding:max(8px,env(safe-area-inset-top)) 14px 8px;flex-wrap:nowrap}
+  .top nav{display:none}
+  .brand{font-size:16px;white-space:nowrap}
+  #search{margin-left:auto;width:auto;flex:1;max-width:220px}
+  #q{width:100%;font-size:16px;padding:8px 12px;border-radius:10px}
+  main{padding:14px 12px calc(84px + env(safe-area-inset-bottom))}
+  .foot{padding:8px 16px calc(80px + env(safe-area-inset-bottom));font-size:11px}
+  h1{font-size:20px}
+  .sub{font-size:13px;margin-bottom:12px}
+  .card{padding:12px;border-radius:14px}
+  .grid{gap:10px}
+  .g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi .v{font-size:22px}
+  .verdict{font-size:15px}
+  .chart{height:220px}
+  .chart.tall{height:340px}
+  .chart.short{height:120px}
+  .cgrid{grid-template-columns:1fr}
+  .mchart{height:200px}
+
+  /* bottom tab bar */
+  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:rgba(22,29,36,.94);
+    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-top:1px solid var(--line);
+    padding:6px env(safe-area-inset-right) calc(6px + env(safe-area-inset-bottom)) env(safe-area-inset-left)}
+  .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;font-weight:500;color:var(--muted);padding:4px 0;min-height:44px;position:relative}
+  .tabbar a.on{color:var(--accent)}
+  .tabbar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .tabbar .dot{position:absolute;top:4px;left:calc(50% + 8px)}
+
+  /* scroll chips sideways instead of wrapping */
+  .tabs{flex-wrap:nowrap;overflow-x:auto;margin:0 -12px 12px;padding:0 12px;-webkit-overflow-scrolling:touch}
+  .tabs button{flex:none;white-space:nowrap}
+  .tabs button,.btn{min-height:40px;padding:8px 14px;border-radius:10px}
+
+  /* tables: key columns only, symbol pinned while scrolling sideways */
+  .hm{display:none}
+  .tbl{max-height:none;overflow-x:auto;margin:0 -12px;-webkit-overflow-scrolling:touch}
+  table{font-size:13px}
+  th,td{padding:10px 8px}
+  th{position:static}
+  th:first-child,td:first-child{position:sticky;left:0;z-index:1;background:var(--panel);padding-left:12px}
+  tbody tr:active{background:var(--panel2)}
+
+  /* screener filters: two per row */
+  .filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .filters input,.filters select{font-size:16px;padding:9px 10px;border-radius:10px}
+  .row{gap:8px}
+  .alert{font-size:13px}
+  .tri b{font-size:18px}
+  .stat{padding:8px 0}
+  #addsym{flex:1;font-size:16px;min-width:0}
+}
+
+/* installed to the Home Screen (no browser bars) */
+@media (display-mode:standalone){
+  .foot{display:none}
+}
