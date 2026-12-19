@@ -76,15 +76,17 @@ def stock_chart(w: pd.DataFrame, daily: pd.DataFrame) -> dict:
     d = daily.copy()
     d["ma50"] = d["close"].rolling(50).mean()
     d["ma150"] = d["close"].rolling(150).mean()
+    d["ma200"] = d["close"].rolling(200).mean()
     d = d.tail(300)
     return {
         "sub": [substage(int(s), int(k), c, m) for s, k, c, m in zip(t["stage"], t["weeks_in_stage"], t["close"], t["ma30"])],
         "ma10": [r(x) for x in t["ma10"]],
+        "ma40": [r(x) for x in t["ma40"]],
         "mrs_ma": [r(x) for x in t["mrs_ma"]],
         "hv": [int(x) for x in t["hv"]],
         "sc": [None if pd.isna(x) else int(x) for x in t["score"]],
         "d": {"t": [x.strftime("%Y-%m-%d") for x in d.index],
-              **{k: [r(x) for x in d[k]] for k in ("open", "high", "low", "close", "ma50", "ma150")},
+              **{k: [r(x) for x in d[k]] for k in ("open", "high", "low", "close", "ma50", "ma150", "ma200")},
               "volume": [int(x) if not math.isnan(x) else 0 for x in d["volume"]]},
         "t": [d.strftime("%Y-%m-%d") for d in t.index],
         "o": [r(x) for x in t["open"]],

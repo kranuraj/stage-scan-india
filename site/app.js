@@ -282,6 +282,7 @@ function rsPane(el, t, mrs, main) {
 }
 
 let chartMode = 'W';
+let showMa40 = (() => { try { return localStorage.getItem('ssi.ma40') === '1'; } catch { return false; } })();
 async function viewStock(sym) {
   const isIdx = sym.startsWith('^');
   const [list, ch] = await Promise.all([load(isIdx ? 'indices.json' : 'stocks.json'), load(`stocks/${file(sym)}.json`).catch(() => null)]);
@@ -319,19 +320,21 @@ async function viewStock(sym) {
     </div>
     <div class="card">
       <div class="row" style="margin-bottom:8px"><span class="muted" id="ohlc" style="font:12px var(--mono)"></span><div class="spacer"></div>
+        <button class="btn ${showMa40 ? 'on' : ''}" id="ma40b" title="Slower long-term trend line; not used for stages">${chartMode === 'W' ? '40W' : '200D'} MA</button>
         <button class="btn ${chartMode === 'W' ? 'on' : ''}" data-m="W">W</button><button class="btn ${chartMode === 'D' ? 'on' : ''}" data-m="D">D</button></div>
       <div class="chart tall" id="pc"></div>
       ${chartMode === 'W' ? `<div class="muted cap">Mansfield RS vs Nifty 500 (dotted: 10-week average)</div><div class="chart short" id="rc"></div>
       <div class="muted cap">Trend Score</div><div class="chart short" id="scc"></div>` : ''}
-      <div class="legend">${chartMode === 'W' ? `<span><i style="background:${C.accent}"></i>30-week MA</span><span><i style="background:${C.muted}"></i>10-week MA (dotted)</span><span>Candle colour = stage</span><span>▲▼ high-volume weeks (2× avg)</span>` : `<span><i style="background:${C.accent}"></i>150-day MA</span><span><i style="background:${C.muted}"></i>50-day MA (dotted)</span>`}<span><i style="background:${C.s4}"></i>Resistance</span><span><i style="background:${C.s2}"></i>Support</span></div>
+      <div class="legend">${chartMode === 'W' ? `<span><i style="background:${C.accent}"></i>30-week MA</span><span><i style="background:${C.muted}"></i>10-week MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.s1}"></i>40-week MA</span>` : ''}<span>Candle colour = stage</span><span>▲▼ high-volume weeks (2× avg)</span>` : `<span><i style="background:${C.accent}"></i>150-day MA</span><span><i style="background:${C.muted}"></i>50-day MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.s1}"></i>200-day MA</span>` : ''}`}<span><i style="background:${C.s4}"></i>Resistance</span><span><i style="background:${C.s2}"></i>Support</span></div>
     </div>
   </div>`;
   const wb = $('#wlb'); if (wb) wb.onclick = () => { wl.toggle(sym); route(); };
+  $('#ma40b').onclick = () => { showMa40 = !showMa40; try { localStorage.setItem('ssi.ma40', showMa40 ? '1' : '0'); } catch {} route(); };
   app.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { chartMode = b.dataset.m; route(); }));
 
   const W = chartMode === 'W';
-  const D = W ? { t: ch.t, o: ch.o, h: ch.h, l: ch.l, c: ch.c, v: ch.v, slow: ch.ma, fast: ch.ma10 }
-    : { t: ch.d.t, o: ch.d.open, h: ch.d.high, l: ch.d.low, c: ch.d.close, v: ch.d.volume, slow: ch.d.ma150, fast: ch.d.ma50 };
+  const D = W ? { t: ch.t, o: ch.o, h: ch.h, l: ch.l, c: ch.c, v: ch.v, slow: ch.ma, fast: ch.ma10, long: ch.ma40 }
+    : { t: ch.d.t, o: ch.d.open, h: ch.d.high, l: ch.d.low, c: ch.d.close, v: ch.d.volume, slow: ch.d.ma150, fast: ch.d.ma50, long: ch.d.ma200 };
   const pc = mkChart($('#pc'));
   const candles = pc.addCandlestickSeries({ upColor: C.s2, downColor: C.s4, borderVisible: false, wickUpColor: C.s2, wickDownColor: C.s4 });
   candles.setData(D.t.map((time, i) => {
@@ -341,6 +344,7 @@ async function viewStock(sym) {
   }));
   pc.addLineSeries({ color: C.accent, lineWidth: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(D.t, D.slow));
   pc.addLineSeries({ color: C.muted, lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(D.t, D.fast));
+  if (showMa40 && D.long) pc.addLineSeries({ color: C.s1, lineWidth: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(D.t, D.long));
   if (x.res) candles.createPriceLine({ price: x.res, color: C.s4, lineStyle: 2, lineWidth: 1, title: 'R' });
   if (x.sup) candles.createPriceLine({ price: x.sup, color: C.s2, lineStyle: 2, lineWidth: 1, title: 'S' });
   if (W) candles.setMarkers(ch.t.map((time, i) => ch.hv[i] ? { time, position: ch.hv[i] > 0 ? 'belowBar' : 'aboveBar', color: ch.hv[i] > 0 ? C.s2 : C.s4, shape: ch.hv[i] > 0 ? 'arrowUp' : 'arrowDown' } : null).filter(Boolean));

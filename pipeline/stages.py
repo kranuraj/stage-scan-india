@@ -47,6 +47,7 @@ def analyse(daily: pd.DataFrame, bench_weekly: pd.Series | None) -> pd.DataFrame
     w = weekly(daily)
     w["ma30"] = w["close"].rolling(MA_WEEKS, min_periods=MA_WEEKS).mean()
     w["ma10"] = w["close"].rolling(10, min_periods=10).mean()
+    w["ma40"] = w["close"].rolling(40, min_periods=40).mean()  # chart overlay only
     w["slope"] = w["ma30"] / w["ma30"].shift(SLOPE_WEEKS) - 1
     w["vol10"] = w["volume"].rolling(10, min_periods=5).mean().shift(1)
     w["hi52"] = w["high"].rolling(52, min_periods=20).max()
