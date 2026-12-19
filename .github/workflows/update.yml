@@ -18,6 +18,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      HAS_SMTP: ${{ secrets.SMTP_HOST != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,6 +34,18 @@ jobs:
           key: prices-${{ github.run_id }}
           restore-keys: prices-
       - run: python pipeline/build.py
+      - name: Email stage-change alerts
+        if: env.HAS_SMTP == 'true'
+        continue-on-error: true   # a mail problem must not stop the site update
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          ALERT_TO: ${{ secrets.ALERT_TO }}
+          ALERT_SCANS: ${{ vars.ALERT_SCANS }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: python pipeline/alerts.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

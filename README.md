@@ -17,6 +17,31 @@ A static web app in `site/` shows the results. A GitHub Action rebuilds and publ
 | **Watchlists** | Several named lists stored in the browser, with import and export; alerts when a watched stock changes stage |
 | **Weekly report** | Written automatically: market summary, leading and lagging industries, indices, new breakouts, breakdowns and RS leaders |
 
+## Email alerts
+
+After each daily update, `pipeline/alerts.py` emails you when a stock in **`watchlist.txt`** changes stage.
+Each change is sent once.
+It can also include each week's new Stage 2 breakouts and Stage 4 breakdowns.
+The first run only records the current stages; alerts start from the next change.
+
+1. Put your symbols in `watchlist.txt`, one per line. On the web app's Watchlist page, **Copy symbols** copies a list ready to paste.
+2. In the repo, go to **Settings → Secrets and variables → Actions** and add these **secrets**:
+
+   | Secret | Example |
+   |---|---|
+   | `SMTP_HOST` | `smtp.gmail.com` |
+   | `SMTP_PORT` | `587` (or `465` for SSL) |
+   | `SMTP_USER` | your email address |
+   | `SMTP_PASS` | an *app password*. For Gmail: Google Account → Security → 2-Step Verification → App passwords |
+   | `ALERT_TO` | the address that receives the alerts |
+
+3. Optional, under the **Variables** tab:
+   - `ALERT_SCANS` = `breakouts,breakdowns` adds the scan results.
+   - `SITE_URL` = your Pages address, so the stock names in the email link to their pages.
+
+To test without sending anything, run `python pipeline/alerts.py --dry-run` after a build.
+If the secrets aren't set, the step is skipped.
+
 ## Method
 
 - **Bars:** weekly, ending Friday, built from daily data.

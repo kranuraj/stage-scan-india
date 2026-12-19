@@ -1,0 +1,7 @@
+# Stocks to watch for email alerts, one NSE symbol per line.
+# You get an email when any of them changes stage. Lines starting with # are ignored.
+RELIANCE
+HDFCBANK
+TCS
+INFY
+ICICIBANK

@@ -383,13 +383,14 @@ async function viewWatchlist() {
   <div class="row" style="margin-bottom:14px"><div class="tabs" style="margin:0">${names.map((n) => `<button class="${n === cur ? 'on' : ''}" data-n="${esc(n)}">${esc(n)} <span class="muted">${lists[n].length}</span></button>`).join('')}</div>
     <button class="btn" id="newl">+ New list</button>${names.length > 1 ? '<button class="btn" id="dell">Delete list</button>' : ''}
     <div class="spacer"></div><input id="addsym" placeholder="Add symbol…" list="symlist" style="background:var(--bg);border:1px solid var(--line);color:var(--text);padding:6px 10px;border-radius:6px"><button class="btn" id="addb">Add</button>
-    <button class="btn" id="exp">Export</button><button class="btn" id="imp">Import</button></div>
+    <button class="btn" id="cpy" title="For watchlist.txt in the repo (email alerts)">Copy symbols</button><button class="btn" id="exp">Export</button><button class="btn" id="imp">Import</button></div>
   <div class="card">${syms.length ? table(syms.map((s) => by[s]).filter(Boolean), [...STOCK_COLS, { k: 's', label: '', cls: 'l', fmt: (v) => `<a href="#" data-rm="${esc(v)}" class="muted">✕</a>` }], { sort: 'mrs' }) : '<p class="muted">No stocks yet. Add one above, or use ☆ on any stock page.</p>'}</div>`;
   app.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => { sessionStorage.setItem('ssi.curlist', b.dataset.n); route(); }));
   $('#newl').onclick = () => { const n = prompt('List name'); if (n) { const o = wl.all(); o[n] ??= []; wl.save(o); sessionStorage.setItem('ssi.curlist', n); route(); } };
   const dl = $('#dell'); if (dl) dl.onclick = () => { if (confirm(`Delete "${cur}"?`)) { const o = wl.all(); delete o[cur]; wl.save(o); sessionStorage.removeItem('ssi.curlist'); route(); } };
   const add = () => { const s = $('#addsym').value.trim().toUpperCase(); if (by[s] && !syms.includes(s)) { wl.toggle(s, cur); route(); } };
   $('#addb').onclick = add; $('#addsym').onkeydown = (e) => e.key === 'Enter' && add();
+  $('#cpy').onclick = () => navigator.clipboard.writeText(syms.join('\n')).then(() => alert('Symbols copied. Paste them into watchlist.txt in the repo to get email alerts.'));
   $('#exp').onclick = () => navigator.clipboard.writeText(JSON.stringify(wl.all())).then(() => alert('Watchlists copied to clipboard.'));
   $('#imp').onclick = () => { const t = prompt('Paste exported watchlists'); try { if (t) { wl.save(JSON.parse(t)); route(); } } catch { alert('That is not a valid export.'); } };
   app.addEventListener('click', (e) => { const rm = e.target.closest('[data-rm]'); if (rm) { e.preventDefault(); e.stopPropagation(); wl.toggle(rm.dataset.rm, cur); route(); } }, { capture: true, once: false });
