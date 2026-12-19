@@ -1,0 +1,65 @@
+# Stage Scan India
+
+Personal Weinstein stage analysis for **every NSE-listed stock** (EQ, BE and BZ series, about 2,600 symbols).
+A Python pipeline downloads prices, works out stages, scores, breadth, sector ranks and scans, and writes JSON.
+A static web app in `site/` shows the results. A GitHub Action rebuilds and publishes it to GitHub Pages every weekday evening.
+
+## Features
+
+| Area | What it shows |
+|---|---|
+| **Market overview** | Market stage verdict; % of stocks above their 30-week MA; stage distribution over time; 52-week new highs vs new lows; daily advance/decline line; Nifty and sector index table |
+| **Sectors** | Equal-weight index for each NSE industry, with its stage, Mansfield RS, % above the 30-week MA, % in Stage 2 and Stage 4, and strongest members; a drill-down page for each industry |
+| **Scans** | Stage 2 breakouts, early Stage 2, Stage 2 continuation (pullback to the MA), near breakout, RS leaders, RS turning positive, volume spikes, new Stage 3, Stage 4 breakdowns, RS laggards |
+| **Screener** | Filters on stage, weeks in stage, industry, Trend Score, Rating, Mansfield RS, distance from the MA and the 52-week high, volume and turnover. Filters are saved in the browser |
+| **Results views** | Every scan and the screener switch between a sortable table and a grid of mini charts, and export to CSV |
+| **Stock page** | Trend Score 0–10 with its weekly change; Rating, Sector and Stage tiles; weekly history table (Mansfield RS, score, stage); stage history. Weekly chart: candles coloured by stage, 30-week and 10-week MAs, volume, high-volume week markers, resistance and support lines, a Mansfield RS pane with its 10-week average, and a Trend Score pane. Daily chart: 150-day and 50-day MAs |
+| **Watchlists** | Several named lists stored in the browser, with import and export; alerts when a watched stock changes stage |
+| **Weekly report** | Written automatically: market summary, leading and lagging industries, indices, new breakouts, breakdowns and RS leaders |
+
+## Method
+
+- **Bars:** weekly, ending Friday, built from daily data.
+- **Stage:** based on the 30-week SMA, its 5-week slope (within ±1% counts as flat), where price closes against it, and the previous stage.
+  - Above a rising MA is Stage 2; below a falling MA is Stage 4.
+  - A flat MA after an advance is Stage 3; a flat MA after a decline is Stage 1.
+  - A new stage needs 2 weeks in a row to be confirmed.
+  - Substages: **2A** means 6 weeks or less into Stage 2; **2B** means extended (more than 25% above the MA, or more than 40 weeks in). 4A and 4B work the same way for Stage 4.
+- **Mansfield RS:** `(stock / Nifty 500) / 52-week average of that ratio − 1`, × 100.
+- **Trend Score (0–10):** one point for each of these that holds:
+  1. close above the 30-week MA
+  2. 30-week MA rising
+  3. close above the 10-week MA
+  4. 10-week MA above the 30-week MA
+  5. Mansfield RS above 0
+  6. Mansfield RS higher than 4 weeks ago
+  7. RS line above its 13-week average
+  8. close within 25% of the 52-week high
+  9. more volume on up weeks than down weeks over the last 10 weeks
+  10. a higher 13-week low
+- **Rating (1–99):** percentile rank of weighted 12-month performance (40% 3-month, 20% each for 6, 9 and 12 months).
+- **Sector %:** percentile of the industry's average Rating. 60 or above is Strong, below 40 is Weak, and in between is Neutral.
+- **Scans** only include liquid stocks: price ₹5 or more and average weekly turnover of ₹1 crore or more.
+
+## Data sources
+
+- Universe: NSE `EQUITY_L.csv`.
+- Industries: NSE index constituent files (Total Market and Microcap 250). Stocks not in those files are listed as *Unclassified*.
+- Prices: Yahoo Finance (`SYMBOL.NS`), cached in `data/raw/`. Only the newest data is fetched after the first run.
+
+## Run locally
+
+```bash
+pip install -r requirements.txt
+python pipeline/build.py            # the first full run takes about 10 minutes
+python pipeline/build.py --limit 50 # quick test
+cd site && python -m http.server 8000   # then open http://localhost:8000
+```
+
+## Publish
+
+In the repo, go to **Settings → Pages → Source** and choose **GitHub Actions**.
+The workflow in `.github/workflows/update.yml` runs Monday to Friday at 18:47 IST.
+You can also start it by hand from the **Actions** tab.
+
+*For personal research only. Not investment advice.*
