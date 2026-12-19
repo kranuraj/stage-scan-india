@@ -58,7 +58,7 @@ const series = (t, v) => t.map((time, i) => ({ time, value: v[i] })).filter((p) 
 
 /* sortable table: cols = [{k,label,fmt,cls}] */
 // columns hidden on phones to keep tables readable; all show on wider screens
-const HIDE_M = new Set(['n', 'ind', 'wk', 'rt', 'chg4', 'chg52', 'vr', 'off_hi', 'to', 'pct_above', 'pct_s4', 'top']);
+const HIDE_M = new Set(['n', 'ind', 'subi', 'sector', 'wk', 'rt', 'chg4', 'chg52', 'vr', 'off_hi', 'to', 'pct_above', 'pct_s4', 'top']);
 const isPhone = () => matchMedia('(max-width: 760px)').matches;
 function table(rows, cols, { sort = cols[1]?.k, desc = true, limit = 500 } = {}) {
   const id = 't' + Math.random().toString(36).slice(2, 8);
@@ -78,7 +78,8 @@ function table(rows, cols, { sort = cols[1]?.k, desc = true, limit = 500 } = {})
       const th = e.target.closest('th');
       if (th) { const k = th.dataset.k; desc = k === sort ? !desc : true; sort = k; render(); return; }
       const tr = e.target.closest('tr[data-s]');
-      if (tr) location.hash = tr.closest('[data-kind=ind]') ? `#/sector/${encodeURIComponent(tr.dataset.s)}` : link(tr.dataset.s);
+      const kind = tr && tr.closest('[data-kind]')?.dataset.kind;
+      if (tr) location.hash = kind ? `#/${kind === 'sub' ? 'subind' : 'sector'}/${encodeURIComponent(tr.dataset.s)}` : link(tr.dataset.s);
     });
     render();
   });
@@ -88,7 +89,8 @@ function table(rows, cols, { sort = cols[1]?.k, desc = true, limit = 500 } = {})
 const STOCK_COLS = [
   { k: 's', label: 'Symbol', cls: 'l', fmt: (v, r) => `<b>${esc(v)}</b>${wl.has(v) ? ' ★' : ''}` },
   { k: 'n', label: 'Name', cls: 'l muted', fmt: (v) => esc((v || '').slice(0, 28)) },
-  { k: 'ind', label: 'Industry', cls: 'l muted', fmt: (v) => esc(v || '') },
+  { k: 'ind', label: 'Sector', cls: 'l muted', fmt: (v) => esc(v || '') },
+  { k: 'subi', label: 'Sub-industry', cls: 'l muted', fmt: (v) => esc((v || '').slice(0, 30)) },
   { k: 'st', label: 'Stage', cls: '', fmt: (v, r) => badge(v, r.sub) },
   { k: 'wk', label: 'Wks', fmt: (v) => v },
   { k: 'sc', label: 'Score', fmt: (v, r) => scoreChip(v) + delta(v, r.sc_prev) },
@@ -110,7 +112,7 @@ async function viewMarket() {
   const m = b.market, L = b.t.length - 1;
   const s = (k) => b[k][L] ?? 0;
   app.innerHTML = `
-  <div class="row"><div><h1>Market overview</h1><p class="sub">Stage of the Indian market from breadth across every NSE stock.</p></div><div class="spacer"></div><a class="btn" href="#/report">Weekly report →</a></div>
+  <div class="row titlerow"><div><h1>Market overview</h1><p class="sub">Stage of the Indian market from breadth across every NSE stock.</p></div><div class="spacer"></div><a class="btn rep" href="#/report">Weekly report →</a></div>
   <div class="grid g4">
     <div class="card kpi"><div class="l">Market stage</div><div class="verdict" style="margin-top:8px">${esc(m.verdict)}</div><div class="d muted">Nifty 500: ${badge(m.bench_stage)} ${STAGE[m.bench_stage]}</div></div>
     <div class="card kpi"><div class="l">Above 30-week MA</div><div class="v">${fmt(m.pct_above, 1)}%</div><div class="d">${num(m.pct_above_4w_change, 1)} pts in 4 weeks</div></div>
@@ -154,11 +156,14 @@ async function viewMarket() {
   c4.timeScale().fitContent();
 }
 
-async function viewSectors() {
-  const inds = await load('industries.json');
-  app.innerHTML = `<h1>Sectors &amp; industries</h1><p class="sub">Equal-weight index of each NSE industry, staged and ranked by relative strength against the Nifty 500.</p>
-  <div class="card" data-kind="ind">${table(inds, [
-    { k: 'ind', label: 'Industry', cls: 'l', fmt: (v) => `<b>${esc(v)}</b>` },
+async function viewSectors(mode) {
+  const sub = mode === 'sub';
+  const groups = await load(sub ? 'subindustries.json' : 'industries.json');
+  app.innerHTML = `<h1>${sub ? 'Sub-industries' : 'Sectors'}</h1><p class="sub">Equal-weight index of each ${sub ? 'sub-industry (3 or more stocks)' : 'NSE sector'}, staged and ranked by relative strength against the Nifty 500.</p>
+  <div class="tabs"><button class="${sub ? '' : 'on'}" data-v="">Sectors</button><button class="${sub ? 'on' : ''}" data-v="sub">Sub-industries <span class="muted">${sub ? groups.length : ''}</span></button></div>
+  <div class="card" data-kind="${sub ? 'sub' : 'ind'}">${table(groups, [
+    { k: 'ind', label: sub ? 'Sub-industry' : 'Sector', cls: 'l', fmt: (v) => `<b>${esc(v)}</b>` },
+    ...(sub ? [{ k: 'sector', label: 'Sector', cls: 'l muted', fmt: (v) => esc(v || '') }] : []),
     { k: 'n', label: 'Stocks', fmt: (v) => v },
     { k: 'st', label: 'Stage', cls: '', fmt: (v) => badge(v) },
     { k: 'wk', label: 'Wks', fmt: (v) => v },
@@ -169,14 +174,15 @@ async function viewSectors() {
     { k: 'pct_s4', label: '% Stage 4', fmt: (v) => `<span class="neg">${fmt(v, 0)}%</span>` },
     { k: 'top', label: 'Strongest', cls: 'l chips', fmt: (v) => v.slice(0, 4).map((s) => `<a href="${link(s)}">${esc(s)}</a>`).join('') },
   ], { sort: 'mrs' })}</div>`;
+  app.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => (location.hash = b.dataset.v ? '#/sectors/sub' : '#/sectors')));
 }
 
-async function viewSector(name) {
-  const [inds, stocks] = await Promise.all([load('industries.json'), load('stocks.json')]);
+async function viewSector(name, sub = false) {
+  const [inds, stocks] = await Promise.all([load(sub ? 'subindustries.json' : 'industries.json'), load('stocks.json')]);
   const ind = inds.find((x) => x.ind === name);
-  if (!ind) { app.innerHTML = '<p class="pad">Industry not found.</p>'; return; }
-  const rows = stocks.filter((x) => x.ind === name);
-  app.innerHTML = `<a href="#/sectors" class="muted">← Sectors</a><h1>${esc(name)} ${badge(ind.st)}</h1>
+  if (!ind) { app.innerHTML = '<p class="pad">Not found.</p>'; return; }
+  const rows = stocks.filter((x) => (sub ? x.subi : x.ind) === name);
+  app.innerHTML = `<a href="${sub ? '#/sectors/sub' : '#/sectors'}" class="muted">← ${sub ? 'Sub-industries' : 'Sectors'}</a><h1>${esc(name)} ${badge(ind.st)}</h1>
   <p class="sub">${ind.n} stocks · Stage ${ind.st} (${STAGE[ind.st]}) for ${ind.wk} weeks · Mansfield RS ${fmt(ind.mrs, 1)}</p>
   <div class="card"><div class="chart" id="sc"></div><div class="chart short" id="sr"></div></div>
   <div class="card" style="margin-top:16px">${table(rows, STOCK_COLS.filter((c) => c.k !== 'ind'), { sort: 'mrs' })}</div>`;
@@ -252,12 +258,14 @@ async function viewScans(which = 'breakouts') {
 async function viewScreener() {
   const stocks = await load('stocks.json');
   const inds = [...new Set(stocks.map((x) => x.ind))].sort();
+  const subs = [...new Set(stocks.map((x) => x.subi).filter(Boolean))].sort();
   const saved = JSON.parse(localStorage.getItem('ssi.screener') || '{}');
   app.innerHTML = `<h1>Screener</h1><p class="sub">Filter every NSE stock by stage, relative strength, trend and liquidity.</p>
   <div class="card"><form class="filters" id="f">
     <label>Stage<select name="st"><option value="">Any</option>${[1, 2, 3, 4].map((k) => `<option value="${k}">${k} – ${STAGE[k]}</option>`).join('')}</select></label>
     <label>Max weeks in stage<input name="wk" type="number" min="1"></label>
-    <label>Industry<select name="ind"><option value="">Any</option>${inds.map((i) => `<option>${esc(i)}</option>`).join('')}</select></label>
+    <label>Sector<select name="ind"><option value="">Any</option>${inds.map((i) => `<option>${esc(i)}</option>`).join('')}</select></label>
+    <label>Sub-industry<select name="subi"><option value="">Any</option>${subs.map((i) => `<option>${esc(i)}</option>`).join('')}</select></label>
     <label>Min Trend Score<input name="sc" type="number" min="0" max="10"></label>
     <label>Min Rating (1-99)<input name="rt" type="number" min="1" max="99"></label>
     <label>Min Mansfield RS<input name="mrs" type="number" step="any"></label>
@@ -274,7 +282,7 @@ async function viewScreener() {
     localStorage.setItem('ssi.screener', JSON.stringify(v));
     const n = (k) => (v[k] === '' ? null : Number(v[k]));
     const rows = stocks.filter((x) =>
-      (!v.st || x.st == v.st) && (n('wk') == null || x.wk <= n('wk')) && (!v.ind || x.ind === v.ind) && (n('sc') == null || (x.sc ?? -1) >= n('sc')) && (n('rt') == null || (x.rt ?? 0) >= n('rt')) &&
+      (!v.st || x.st == v.st) && (n('wk') == null || x.wk <= n('wk')) && (!v.ind || x.ind === v.ind) && (!v.subi || x.subi === v.subi) && (n('sc') == null || (x.sc ?? -1) >= n('sc')) && (n('rt') == null || (x.rt ?? 0) >= n('rt')) &&
       (n('mrs') == null || (x.mrs ?? -1e9) >= n('mrs')) && (n('dma') == null || (x.dma ?? 1e9) <= n('dma')) &&
       (n('off') == null || (x.off_hi ?? -1e9) >= -n('off')) && (n('vr') == null || (x.vr ?? 0) >= n('vr')) &&
       (n('to') == null || (x.to ?? 0) >= n('to')) && (n('c') == null || (x.c ?? 0) >= n('c')));
@@ -304,14 +312,14 @@ async function viewStock(sym) {
   const x = list.find((r) => r.s === sym);
   if (!x || !ch) { app.innerHTML = `<p class="pad">No data for ${esc(sym)}.</p>`; return; }
   const runs = [];
-  ch.st.forEach((s, i) => { if (!runs.length || runs.at(-1).s !== s) runs.push({ s, from: ch.t[i], n: 0 }); runs.at(-1).n++; });
+  ch.st.forEach((s, i) => { if (!runs.length || runs[runs.length - 1].s !== s) runs.push({ s, from: ch.t[i], n: 0 }); runs[runs.length - 1].n++; });
   const sc = x.sc, d = sc != null && x.sc_prev != null ? sc - x.sc_prev : 0;
   const range = sc == null ? '' : sc >= 7 ? 'Strong' : sc >= 4 ? 'Neutral' : 'Weak';
   const [rb, rcl] = band(x.rt), [sb, scl] = band(x.sec);
   const hist = ch.t.map((t, i) => ({ t, mrs: ch.mrs[i], sc: ch.sc[i], sub: ch.sub[i], st: ch.st[i] })).slice(-12).reverse();
   app.innerHTML = `
   <div class="row"><h1>${esc(sym.replace('^', ''))} <span class="muted" style="font-weight:400;font-size:16px">${esc(x.n)}</span></h1><div class="spacer"></div>
-    ${isIdx ? '' : `<button class="btn ${wl.has(sym) ? 'on' : ''}" id="wlb">${wl.has(sym) ? '★ In watchlist' : '☆ Add to watchlist'}</button>`}</div>
+    ${isIdx ? '' : `<button class="btn star ${wl.has(sym) ? 'on' : ''}" id="wlb" aria-label="${wl.has(sym) ? 'Remove from watchlist' : 'Add to watchlist'}">${wl.has(sym) ? '★' : '☆'}<span> ${wl.has(sym) ? 'In watchlist' : 'Add to watchlist'}</span></button>`}</div>
   <div class="grid split">
     <div>
       <div class="card"><div class="row"><h2 style="margin:0">Trend Score</h2><div class="spacer"></div>${d ? `<span class="badge ${d > 0 ? 'b2' : 'b4'}">${d > 0 ? 'RISING +' + d : 'FALLING ' + d}</span>` : '<span class="badge b0">UNCHANGED</span>'}</div>
@@ -320,12 +328,12 @@ async function viewStock(sym) {
         <div class="tri">
           <div class="${rcl}x"><div class="muted">Rating</div><b>${x.rt ?? "–"}</b><span class="badge ${rcl}">${rb}</span></div>
           <div class="${scl}x"><div class="muted">Sector</div><b>${x.sec != null ? x.sec + '%' : '–'}</b><span class="badge ${scl}">${sb}</span></div>
-          <div class="${x.st === 2 ? 'b2' : x.st === 4 ? 'b4' : 'b1'}x"><div class="muted">Stage</div><b>${x.sub}</b><span class="badge b${x.st}">${STAGE[x.st].toUpperCase()}</span></div>
+          <div class="${band(x.sbp)[1]}x"><div class="muted">Sub-industry</div><b>${x.sbp != null ? x.sbp + '%' : '–'}</b><span class="badge ${band(x.sbp)[1]}">${band(x.sbp)[0]}</span></div>
         </div>
         <p style="margin:12px 0 0">${esc(sym.replace('^', ''))} has a Trend Score of <b>${sc ?? '–'} out of 10</b>${range ? `, in the ${range} range` : ''}${d ? `, ${d > 0 ? 'up' : 'down'} ${Math.abs(d)} from last week` : ', unchanged from last week'}. It has been in Stage ${x.st} (${STAGE[x.st]}) for ${x.wk} week${x.wk === 1 ? '' : 's'}.</p>
       </div>
       <div class="card" style="margin-top:12px">
-        ${[['Industry', esc(x.ind)], ['Close', '₹' + fmt(x.c) + ' ' + pct(x.chg)], ['30-week MA', fmt(x.ma) + ' ' + pct(x.dma)], ['MA slope (5 wks)', pct(x.slope)], ['Mansfield RS', num(x.mrs, 2)], ['Volume vs 10W avg', fmt(x.vr, 1) + '×'], ['Resistance / support', fmt(x.res) + ' / ' + fmt(x.sup)], ['52-week high', fmt(x.hi52) + ' ' + pct(x.off_hi)], ['Turnover ₹ Cr/wk', fmt(x.to, 1)]]
+        ${[['Stage', badge(x.st, x.sub) + ' ' + STAGE[x.st]], ['Sector', `<a href="#/sector/${encodeURIComponent(x.ind)}">${esc(x.ind)}</a>`], ['Sub-industry', x.subi && x.subi !== 'Unclassified' ? `<a href="#/subind/${encodeURIComponent(x.subi)}">${esc(x.subi)}</a>` : '–'], ['Close', '₹' + fmt(x.c) + ' ' + pct(x.chg)], ['30-week MA', fmt(x.ma) + ' ' + pct(x.dma)], ['MA slope (5 wks)', pct(x.slope)], ['Mansfield RS', num(x.mrs, 2)], ['Volume vs 10W avg', fmt(x.vr, 1) + '×'], ['Resistance / support', fmt(x.res) + ' / ' + fmt(x.sup)], ['52-week high', fmt(x.hi52) + ' ' + pct(x.off_hi)], ['Turnover ₹ Cr/wk', fmt(x.to, 1)]]
           .map(([a, b]) => `<div class="stat"><span class="muted">${a}</span><span>${b}</span></div>`).join('')}
       </div>
       <div class="card" style="margin-top:12px;padding:0"><table class="hist"><thead><tr><th class="l">Week</th><th>Mansfield RS</th><th>Score</th><th>Stage</th></tr></thead><tbody>
@@ -453,9 +461,9 @@ async function route() {
   clearCharts();
   const [, page = '', arg] = location.hash.split('/');
   const a = arg && decodeURIComponent(arg);
-  document.querySelectorAll('nav a').forEach((n) => n.classList.toggle('on', n.getAttribute('href') === `#/${page}` || (page === 'sector' && n.getAttribute('href') === '#/sectors')));
+  document.querySelectorAll('nav a').forEach((n) => n.classList.toggle('on', n.getAttribute('href') === `#/${page}` || (['sector', 'subind'].includes(page) && n.getAttribute('href') === '#/sectors')));
   try {
-    await ({ '': viewMarket, sectors: viewSectors, sector: () => viewSector(a), scans: () => viewScans(a), screener: viewScreener,
+    await ({ '': viewMarket, sectors: () => viewSectors(a), sector: () => viewSector(a), subind: () => viewSector(a, true), scans: () => viewScans(a), screener: viewScreener,
       stock: () => viewStock(a), watchlist: viewWatchlist, report: viewReport }[page] || viewMarket)();
   } catch (e) {
     console.error(e);

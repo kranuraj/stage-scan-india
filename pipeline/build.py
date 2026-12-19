@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import classify
 import fetch
 from stages import analyse, substage, weekly
 
@@ -44,6 +45,7 @@ def stock_row(sym, meta, w) -> dict:
         "s": sym,
         "n": meta["name"],
         "ind": meta["industry"],
+        "subi": meta.get("sub", ""),
         "c": r(last["close"]),
         "chg": r((last["close"] / prev["close"] - 1) * 100),
         "chg4": r((last["close"] / w["close"].iloc[-5] - 1) * 100) if len(w) > 5 else None,
@@ -112,6 +114,13 @@ def rate(rows: list[dict]) -> None:
         row["rt"] = None if pd.isna(rt) else int(rt)
         v = ind_pct.get(row["ind"])
         row["sec"] = None if row["ind"] == "Unclassified" or v is None or pd.isna(v) else int(v)
+    # Sub-industry: the same for sub-industries with at least 3 stocks
+    sub = df[df["subi"] != "Unclassified"].groupby("subi")["rating"].agg(["mean", "size"])
+    sub = sub[sub["size"] >= 3]["mean"]
+    sub_pct = (sub.rank(pct=True) * 98 + 1).round(0)
+    for row in rows:
+        v = sub_pct.get(row["subi"])
+        row["sbp"] = None if v is None or pd.isna(v) else int(v)
 
 
 def scans(rows: list[dict]) -> dict:
@@ -178,10 +187,11 @@ def market_stage(b: dict, bench_row: dict) -> dict:
             "pct_above_4w_change": r(trend, 1), "pct_s2": s2, "pct_s4": s4}
 
 
-def industries(rows: list[dict], weeklies: dict[str, pd.DataFrame], bench_w: pd.Series) -> list[dict]:
+def industries(rows: list[dict], weeklies: dict[str, pd.DataFrame], bench_w: pd.Series, key: str = "ind") -> list[dict]:
+    """Equal-weight index per group (key "ind" = sector, "subi" = sub-industry), staged and ranked."""
     df = pd.DataFrame(rows)
     out = []
-    for ind, g in df.groupby("ind"):
+    for ind, g in df.groupby(key):
         if ind == "Unclassified" or len(g) < 3:
             continue
         # equal-weight industry index from weekly returns
@@ -192,6 +202,7 @@ def industries(rows: list[dict], weeklies: dict[str, pd.DataFrame], bench_w: pd.
         last = w.iloc[-1]
         out.append({
             "ind": ind, "n": len(g),
+            "sector": g["ind"].mode().iat[0],
             "st": int(last["stage"]), "wk": int(last["weeks_in_stage"]),
             "mrs": r(last["mrs"]),
             "chg4": r((idx_close.iloc[-1] / idx_close.iloc[-5] - 1) * 100) if len(idx_close) > 5 else None,
@@ -236,7 +247,8 @@ def main() -> None:
     uni = fetch.universe()
     if a.limit:
         uni = uni.head(a.limit)
-    print(f"universe: {len(uni)} stocks")
+    uni = classify.apply(uni, classify.update(list(uni["symbol"])))
+    print(f"universe: {len(uni)} stocks, {(uni['industry'] == 'Unclassified').sum()} without a sector")
     meta = uni.set_index("symbol").to_dict("index")
 
     idx_daily = {t: fetch.history(t) for t in fetch.INDICES}
@@ -270,6 +282,7 @@ def main() -> None:
     mkt = market_stage(b, bench_row)
     sc = scans(rows)
     inds = industries(rows, weeklies, bench_w)
+    subs = industries(rows, weeklies, bench_w, "subi")
     asof = asof_date.strftime("%Y-%m-%d")
 
     write(OUT / "stocks.json", rows)
@@ -277,12 +290,13 @@ def main() -> None:
     write(OUT / "breadth.json", b | {"market": mkt})
     write(OUT / "scans.json", sc)
     write(OUT / "industries.json", inds)
+    write(OUT / "subindustries.json", subs)
     write(OUT / "report.json", report(mkt, rows, sc, inds, idx_rows, asof))
     # stage changes this week, used for watchlist alerts in the browser
     write(OUT / "changes.json", [{"s": x["s"], "from": x["pst"], "to": x["st"]} for x in rows if x["wk"] == 1])
     write(OUT / "meta.json", {"asof": asof, "built": datetime.now(timezone.utc).isoformat(timespec="minutes"),
                               "count": len(rows)})
-    print(f"done: {len(rows)} stocks, {len(inds)} industries, as of {asof}")
+    print(f"done: {len(rows)} stocks, {len(inds)} sectors, {len(subs)} sub-industries, as of {asof}")
 
 
 if __name__ == "__main__":

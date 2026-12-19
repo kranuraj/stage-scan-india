@@ -70,7 +70,9 @@ If the secrets aren't set, the step is skipped.
 ## Data sources
 
 - Universe: NSE `EQUITY_L.csv`.
-- Industries: NSE index constituent files (Total Market and Microcap 250). Stocks not in those files are listed as *Unclassified*.
+- Sectors: NSE index constituent files (Total Market and Microcap 250).
+- Sub-industries: Yahoo Finance's industry for each symbol, saved in `data/classification.csv` (committed, so builds only look up new symbols).
+  Stocks outside NSE's index files get the NSE sector most common among stocks in the same sub-industry.
 - Prices: Yahoo Finance (`SYMBOL.NS`), cached in `data/raw/`. Only the newest data is fetched after the first run.
 
 ## Run locally
