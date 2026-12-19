@@ -3,7 +3,15 @@ const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const cache = {};
 const load = (f) => (cache[f] ??= fetch(`data/${f}`).then((r) => { if (!r.ok) throw new Error(f); return r.json(); }));
-const C = { s1: '#7aa2c8', s2: '#2fbf71', s3: '#f5a524', s4: '#ef5350', line: '#26313c', muted: '#8b98a5', text: '#e6edf3', accent: '#f5a524' };
+// Apple system colours, dark and light; charts follow the phone's appearance setting
+const THEMES = {
+  dark: { s1: '#5E5CE6', s2: '#30D158', s3: '#FF9F0A', s4: '#FF453A', accent: '#0A84FF', ma40: '#BF5AF2', text: '#FFFFFF', muted: '#8E8E93', line: 'rgba(84,84,88,.55)', grid: 'rgba(84,84,88,.22)', tint: 0.15 },
+  light: { s1: '#5856D6', s2: '#34C759', s3: '#FF9500', s4: '#FF3B30', accent: '#007AFF', ma40: '#AF52DE', text: '#000000', muted: '#8E8E93', line: 'rgba(60,60,67,.22)', grid: 'rgba(60,60,67,.08)', tint: 0.16 },
+};
+const lightMQ = matchMedia('(prefers-color-scheme: light)');
+const C = { ...THEMES[lightMQ.matches ? 'light' : 'dark'] };
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+lightMQ.addEventListener?.('change', (e) => { Object.assign(C, THEMES[e.matches ? 'light' : 'dark']); route(); });
 const STAGE = { 0: 'n/a', 1: 'Basing', 2: 'Advancing', 3: 'Topping', 4: 'Declining' };
 let charts = [];
 
@@ -36,8 +44,8 @@ function clearCharts() { charts.forEach((c) => c.remove()); charts = []; }
 function mkChart(el, opts = {}) {
   const c = LightweightCharts.createChart(el, {
     autoSize: true,
-    layout: { background: { color: 'transparent' }, textColor: C.muted, fontFamily: 'IBM Plex Sans' },
-    grid: { vertLines: { color: '#1a222b' }, horzLines: { color: '#1a222b' } },
+    layout: { background: { color: 'transparent' }, textColor: C.muted, fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif', fontSize: 11 },
+    grid: { vertLines: { color: C.grid }, horzLines: { color: C.grid } },
     rightPriceScale: { borderColor: C.line }, timeScale: { borderColor: C.line },
     crosshair: { mode: 0 },
     handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
@@ -122,7 +130,7 @@ async function viewMarket() {
   <div class="card" style="margin-top:16px"><h2>Indices</h2>${table(idx, STOCK_COLS.filter((c) => !['ind', 'to', 'vr'].includes(c.k)), { sort: 'mrs' })}</div>`;
 
   const c1 = mkChart($('#c1'));
-  c1.addAreaSeries({ lineColor: C.accent, topColor: 'rgba(245,165,36,.25)', bottomColor: 'rgba(245,165,36,0)', lineWidth: 2 }).setData(series(b.t, b.pct_above));
+  c1.addAreaSeries({ lineColor: C.accent, topColor: rgba(C.accent, 0.3), bottomColor: rgba(C.accent, 0), lineWidth: 2 }).setData(series(b.t, b.pct_above));
   const ref = c1.addLineSeries({ color: C.muted, lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
   ref.setData(b.t.map((time) => ({ time, value: 50 })));
   c1.timeScale().fitContent();
@@ -142,7 +150,7 @@ async function viewMarket() {
   c3.timeScale().fitContent();
 
   const c4 = mkChart($('#c4'));
-  c4.addLineSeries({ color: C.s1, lineWidth: 2 }).setData(series(b.ad_t, b.ad_line));
+  c4.addLineSeries({ color: C.accent, lineWidth: 2 }).setData(series(b.ad_t, b.ad_line));
   c4.timeScale().fitContent();
 }
 
@@ -211,7 +219,7 @@ async function gridCharts(el, rows) {
       .setData(t.map((time, i) => { const j = d.t.length - n + i; return { time, open: d.o[j], high: d.h[j], low: d.l[j], close: d.c[j] }; }));
     c.addLineSeries({ color: C.accent, lineWidth: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(t, d.ma.slice(-n)));
     c.addLineSeries({ color: C.muted, lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(t, d.ma10.slice(-n)));
-    const v = c.addHistogramSeries({ priceScaleId: 'v', priceLineVisible: false, lastValueVisible: false, color: 'rgba(122,162,200,.3)' });
+    const v = c.addHistogramSeries({ priceScaleId: 'v', priceLineVisible: false, lastValueVisible: false, color: rgba(C.muted, 0.3) });
     c.priceScale('v').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
     v.setData(series(t, d.v.slice(-n)));
     c.timeScale().fitContent();
@@ -278,7 +286,7 @@ async function viewScreener() {
 
 function rsPane(el, t, mrs, main) {
   const c = mkChart(el, { timeScale: { visible: true, borderColor: C.line } });
-  c.addBaselineSeries({ baseValue: { type: 'price', price: 0 }, topLineColor: C.s2, bottomLineColor: C.s4, topFillColor1: 'rgba(47,191,113,.25)', topFillColor2: 'rgba(47,191,113,0)', bottomFillColor1: 'rgba(239,83,80,0)', bottomFillColor2: 'rgba(239,83,80,.25)', lineWidth: 2 }).setData(series(t, mrs));
+  c.addBaselineSeries({ baseValue: { type: 'price', price: 0 }, topLineColor: C.s2, bottomLineColor: C.s4, topFillColor1: rgba(C.s2, 0.25), topFillColor2: rgba(C.s2, 0), bottomFillColor1: rgba(C.s4, 0), bottomFillColor2: rgba(C.s4, 0.25), lineWidth: 2 }).setData(series(t, mrs));
   c.timeScale().fitContent();
   // keep the two panes scrolled together
   let lock = false;
@@ -326,14 +334,14 @@ async function viewStock(sym) {
         ${runs.slice(-8).reverse().map((r) => `<div class="stat"><span>${badge(r.s)} <span class="muted">from ${r.from}</span></span><span>${r.n} wks</span></div>`).join('')}</div>
     </div>
     <div class="card">
-      <div class="row" style="margin-bottom:8px"><span class="muted" id="ohlc" style="font:12px var(--mono)"></span><div class="spacer"></div>
+      <div class="row" style="margin-bottom:8px"><span id="ohlc"></span><div class="spacer"></div>
         <button class="btn ${showBg ? 'on' : ''}" id="bgb" title="Shade the chart by stage">Stages</button>
         <button class="btn ${showMa40 ? 'on' : ''}" id="ma40b" title="Slower long-term trend line; not used for stages">${chartMode === 'W' ? '40W' : '200D'} MA</button>
         <button class="btn ${chartMode === 'W' ? 'on' : ''}" data-m="W">W</button><button class="btn ${chartMode === 'D' ? 'on' : ''}" data-m="D">D</button></div>
       <div class="chart tall" id="pc"></div>
       ${chartMode === 'W' ? `<div class="muted cap">Mansfield RS vs Nifty 500 (dotted: 10-week average)</div><div class="chart short" id="rc"></div>
       <div class="muted cap">Trend Score</div><div class="chart short" id="scc"></div>` : ''}
-      <div class="legend">${chartMode === 'W' ? `<span><i style="background:${C.accent}"></i>30-week MA</span><span><i style="background:${C.muted}"></i>10-week MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.s1}"></i>40-week MA</span>` : ''}<span>Candle colour = stage</span>${showBg ? `<span>Background: ${[1, 2, 3, 4].map((k) => `<i style="background:${C['s' + k]};opacity:.5"></i>${k}`).join(' ')}</span>` : ''}<span>▲▼ high-volume weeks (2× avg)</span>` : `<span><i style="background:${C.accent}"></i>150-day MA</span><span><i style="background:${C.muted}"></i>50-day MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.s1}"></i>200-day MA</span>` : ''}`}<span><i style="background:${C.s4}"></i>Resistance</span><span><i style="background:${C.s2}"></i>Support</span></div>
+      <div class="legend">${chartMode === 'W' ? `<span><i style="background:${C.accent}"></i>30-week MA</span><span><i style="background:${C.muted}"></i>10-week MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.ma40}"></i>40-week MA</span>` : ''}<span>Candle colour = stage</span>${showBg ? `<span>Background: ${[1, 2, 3, 4].map((k) => `<i style="background:${C['s' + k]};opacity:.5"></i>${k}`).join(' ')}</span>` : ''}<span>▲▼ high-volume weeks (2× avg)</span>` : `<span><i style="background:${C.accent}"></i>150-day MA</span><span><i style="background:${C.muted}"></i>50-day MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.ma40}"></i>200-day MA</span>` : ''}`}<span><i style="background:${C.s4}"></i>Resistance</span><span><i style="background:${C.s2}"></i>Support</span></div>
     </div>
   </div>`;
   const wb = $('#wlb'); if (wb) wb.onclick = () => { wl.toggle(sym); route(); };
@@ -350,7 +358,7 @@ async function viewStock(sym) {
     let j = 0;
     const st = W ? ch.st : D.t.map((d) => { while (j < ch.t.length - 1 && ch.t[j] < d) j++; return ch.st[j]; });
     // one solid area per run of the same stage (the library joins a series across gaps)
-    const TINT = { 1: 'rgba(122,162,200,.2)', 2: 'rgba(47,191,113,.2)', 3: 'rgba(245,165,36,.2)', 4: 'rgba(239,83,80,.2)' };
+    const TINT = Object.fromEntries([1, 2, 3, 4].map((k) => [k, rgba(C['s' + k], C.tint)]));
     const fixed = () => ({ priceRange: { minValue: 0, maxValue: 1 } });
     let from = 0;
     for (let i = 1; i <= D.t.length; i++) {
@@ -373,14 +381,14 @@ async function viewStock(sym) {
   }));
   pc.addLineSeries({ color: C.accent, lineWidth: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(D.t, D.slow));
   pc.addLineSeries({ color: C.muted, lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(D.t, D.fast));
-  if (showMa40 && D.long) pc.addLineSeries({ color: C.s1, lineWidth: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(D.t, D.long));
+  if (showMa40 && D.long) pc.addLineSeries({ color: C.ma40, lineWidth: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(D.t, D.long));
   if (x.res) candles.createPriceLine({ price: x.res, color: C.s4, lineStyle: 2, lineWidth: 1, title: 'R' });
   if (x.sup) candles.createPriceLine({ price: x.sup, color: C.s2, lineStyle: 2, lineWidth: 1, title: 'S' });
   if (W) candles.setMarkers(ch.t.map((time, i) => ch.hv[i] ? { time, position: ch.hv[i] > 0 ? 'belowBar' : 'aboveBar', color: ch.hv[i] > 0 ? C.s2 : C.s4, shape: ch.hv[i] > 0 ? 'arrowUp' : 'arrowDown' } : null).filter(Boolean));
   if (!isIdx) {
     const vol = pc.addHistogramSeries({ priceScaleId: 'vol', priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false });
     pc.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-    vol.setData(D.t.map((time, i) => ({ time, value: D.v[i], color: D.c[i] >= D.o[i] ? 'rgba(47,191,113,.35)' : 'rgba(239,83,80,.35)' })));
+    vol.setData(D.t.map((time, i) => ({ time, value: D.v[i], color: D.c[i] >= D.o[i] ? rgba(C.s2, 0.35) : rgba(C.s4, 0.35) })));
   }
   const last = D.t.length - 1;
   const showO = (i) => { if (i == null || i < 0) i = last; $('#ohlc').innerHTML = `${D.t[i]} O ${fmt(D.o[i])} H ${fmt(D.h[i])} L ${fmt(D.l[i])} C ${fmt(D.c[i])}${D.v[i] ? ' Vol ' + Number(D.v[i]).toLocaleString('en-IN') : ''}`; };
@@ -415,7 +423,7 @@ async function viewWatchlist() {
   ${alerts.length ? `<div class="alert"><b>Stage changes this week:</b> ${alerts.map((a) => `<a href="${link(a.s)}"><b>${esc(a.s)}</b></a> ${badge(a.from)} → ${badge(a.to)}`).join(' &nbsp; ')}</div>` : ''}
   <div class="row" style="margin-bottom:14px"><div class="tabs" style="margin:0">${names.map((n) => `<button class="${n === cur ? 'on' : ''}" data-n="${esc(n)}">${esc(n)} <span class="muted">${lists[n].length}</span></button>`).join('')}</div>
     <button class="btn" id="newl">+ New list</button>${names.length > 1 ? '<button class="btn" id="dell">Delete list</button>' : ''}
-    <div class="spacer"></div><input id="addsym" placeholder="Add symbol…" list="symlist" style="background:var(--bg);border:1px solid var(--line);color:var(--text);padding:6px 10px;border-radius:6px"><button class="btn" id="addb">Add</button>
+    <div class="spacer"></div><input id="addsym" placeholder="Add symbol…" list="symlist"><button class="btn" id="addb">Add</button>
     <button class="btn" id="cpy" title="For watchlist.txt in the repo (email alerts)">Copy symbols</button><button class="btn" id="exp">Export</button><button class="btn" id="imp">Import</button></div>
   <div class="card">${syms.length ? table(syms.map((s) => by[s]).filter(Boolean), [...STOCK_COLS, { k: 's', label: '', cls: 'l', fmt: (v) => `<a href="#" data-rm="${esc(v)}" class="muted">✕</a>` }], { sort: 'mrs' }) : '<p class="muted">No stocks yet. Add one above, or use ☆ on any stock page.</p>'}</div>`;
   app.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => { sessionStorage.setItem('ssi.curlist', b.dataset.n); route(); }));
