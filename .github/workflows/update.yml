@@ -1,42 +1,52 @@
-name: Update data and publish
+name: Daily update
 
+# Every weekday evening after NSE close:
+#   1. build the data and email watchlist stage-change alerts (if email is set up)
+#   2. trigger the Vercel deploy hook, so Vercel rebuilds and republishes the site
 on:
   schedule:
-    - cron: "17 13 * * 1-5"   # 18:47 IST, Monday to Friday, after NSE close
+    - cron: "17 13 * * 1-5"   # 18:47 IST, Monday to Friday
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
-  build:
+  update:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       HAS_SMTP: ${{ secrets.SMTP_HOST != '' }}
+      HAS_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK != '' }}
     steps:
+      - name: Rebuild site on Vercel
+        if: env.HAS_HOOK == 'true'
+        run: curl -fsS -X POST "${{ secrets.VERCEL_DEPLOY_HOOK }}" > /dev/null && echo "Vercel rebuild triggered"
+      - name: Warn if the deploy hook is missing
+        if: env.HAS_HOOK != 'true'
+        run: echo "::warning::VERCEL_DEPLOY_HOOK secret is not set, so the site was not refreshed."
+
+      # email alerts need the data built here, so the rest only runs when email is set up
       - uses: actions/checkout@v4
+        if: env.HAS_SMTP == 'true'
       - uses: actions/setup-python@v5
+        if: env.HAS_SMTP == 'true'
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r requirements.txt
-      - name: Restore price cache
+      - if: env.HAS_SMTP == 'true'
+        run: pip install -r requirements.txt
+      - name: Restore price and alert cache
+        if: env.HAS_SMTP == 'true'
         uses: actions/cache@v4
         with:
           path: data/raw
           key: prices-${{ github.run_id }}
           restore-keys: prices-
-      - run: python pipeline/build.py
+      - if: env.HAS_SMTP == 'true'
+        run: python pipeline/build.py
       - name: Email stage-change alerts
         if: env.HAS_SMTP == 'true'
-        continue-on-error: true   # a mail problem must not stop the site update
         env:
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
@@ -44,17 +54,5 @@ jobs:
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           ALERT_TO: ${{ secrets.ALERT_TO }}
           ALERT_SCANS: ${{ vars.ALERT_SCANS }}
-          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://stage-scan-india.vercel.app' }}
         run: python pipeline/alerts.py
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4

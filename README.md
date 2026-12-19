@@ -2,7 +2,7 @@
 
 Personal Weinstein stage analysis for **every NSE-listed stock** (EQ, BE and BZ series, about 2,600 symbols).
 A Python pipeline downloads prices, works out stages, scores, breadth, sector ranks and scans, and writes JSON.
-A static web app in `site/` shows the results. A GitHub Action rebuilds and publishes it to GitHub Pages every weekday evening.
+A static web app in `site/` shows the results. It is hosted on Vercel and refreshed every weekday evening.
 
 ## Features
 
@@ -37,7 +37,7 @@ The first run only records the current stages; alerts start from the next change
 
 3. Optional, under the **Variables** tab:
    - `ALERT_SCANS` = `breakouts,breakdowns` adds the scan results.
-   - `SITE_URL` = your Pages address, so the stock names in the email link to their pages.
+   - `SITE_URL` = your site address, so the stock names in the email link to their pages. It defaults to the Vercel address.
 
 To test without sending anything, run `python pipeline/alerts.py --dry-run` after a build.
 If the secrets aren't set, the step is skipped.
@@ -81,10 +81,18 @@ python pipeline/build.py --limit 50 # quick test
 cd site && python -m http.server 8000   # then open http://localhost:8000
 ```
 
-## Publish
+## Publish (Vercel)
 
-In the repo, go to **Settings → Pages → Source** and choose **GitHub Actions**.
-The workflow in `.github/workflows/update.yml` runs Monday to Friday at 18:47 IST.
-You can also start it by hand from the **Actions** tab.
+The site is hosted on Vercel as the project `stage-scan-india`, at https://stage-scan-india.vercel.app.
+`vercel.json` makes Vercel run the pipeline as its build step and serve `site/`.
+Every push to `main` redeploys.
+
+**Daily refresh:** `.github/workflows/update.yml` runs Monday to Friday at 18:47 IST and calls a Vercel deploy hook, so Vercel rebuilds with the latest prices. To set it up once:
+
+1. In Vercel, open the project, go to **Settings → Git → Deploy Hooks**, and create a hook named `daily` for branch `main`. Copy its URL.
+2. In GitHub, go to **Settings → Secrets and variables → Actions → New repository secret**. Name it `VERCEL_DEPLOY_HOOK` and paste the URL as its value.
+3. Test it: in the **Actions** tab, open **Daily update** and click **Run workflow**. A new deployment should appear in Vercel.
+
+The same workflow also sends the email alerts, if they are set up.
 
 *For personal research only. Not investment advice.*
