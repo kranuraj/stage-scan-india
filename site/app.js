@@ -36,7 +36,7 @@ function clearCharts() { charts.forEach((c) => c.remove()); charts = []; }
 function mkChart(el, opts = {}) {
   const c = LightweightCharts.createChart(el, {
     autoSize: true,
-    layout: { background: { color: 'transparent' }, textColor: C.muted, fontFamily: 'Inter' },
+    layout: { background: { color: 'transparent' }, textColor: C.muted, fontFamily: 'IBM Plex Sans' },
     grid: { vertLines: { color: '#1a222b' }, horzLines: { color: '#1a222b' } },
     rightPriceScale: { borderColor: C.line }, timeScale: { borderColor: C.line },
     crosshair: { mode: 0 }, ...opts,
