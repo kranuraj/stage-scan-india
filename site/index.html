@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stage Scan India</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+<header class="top">
+  <a href="#/" class="brand"><span class="logo">◢</span> Stage Scan <em>India</em></a>
+  <nav>
+    <a href="#/">Market</a>
+    <a href="#/sectors">Sectors</a>
+    <a href="#/scans">Scans</a>
+    <a href="#/screener">Screener</a>
+    <a href="#/watchlist">Watchlist <span id="alertdot" class="dot" hidden></span></a>
+    <a href="#/report">Weekly report</a>
+  </nav>
+  <form id="search" autocomplete="off">
+    <input id="q" placeholder="Search symbol or name…" list="symlist">
+    <datalist id="symlist"></datalist>
+  </form>
+</header>
+<main id="app"><p class="muted pad">Loading…</p></main>
+<footer class="foot">Data: NSE &amp; Yahoo Finance · weekly bars · <span id="asof"></span> · For personal research, not advice.</footer>
+<script src="app.js"></script>
+</body>
+</html>

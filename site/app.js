@@ -1,0 +1,441 @@
+/* Stage Scan India – single-page app over the JSON the pipeline writes. */
+const $ = (s, el = document) => el.querySelector(s);
+const app = $('#app');
+const cache = {};
+const load = (f) => (cache[f] ??= fetch(`data/${f}`).then((r) => { if (!r.ok) throw new Error(f); return r.json(); }));
+const C = { s1: '#7aa2c8', s2: '#2fbf71', s3: '#f5a524', s4: '#ef5350', line: '#26313c', muted: '#8b98a5', text: '#e6edf3', accent: '#f5a524' };
+const STAGE = { 0: 'n/a', 1: 'Basing', 2: 'Advancing', 3: 'Topping', 4: 'Declining' };
+let charts = [];
+
+/* ---------- helpers ---------- */
+const fmt = (x, d = 2) => (x == null ? '–' : Number(x).toLocaleString('en-IN', { maximumFractionDigits: d, minimumFractionDigits: d }));
+const pct = (x) => (x == null ? '–' : `<span class="${x >= 0 ? 'pos' : 'neg'}">${x >= 0 ? '+' : ''}${fmt(x, 1)}%</span>`);
+const num = (x, d = 2) => (x == null ? '–' : `<span class="${x >= 0 ? 'pos' : 'neg'}">${fmt(x, d)}</span>`);
+const badge = (st, sub) => `<span class="badge b${st}" title="${STAGE[st]}">${sub ?? st}</span>`;
+const scoreCls = (v) => (v == null ? 'b0' : v >= 7 ? 'b2' : v >= 4 ? 'b3' : 'b4');
+const scoreChip = (v) => `<span class="badge ${scoreCls(v)}">${v ?? '–'}</span>`;
+const delta = (v, p) => (v == null || p == null || v === p ? '' : ` <small class="${v > p ? 'pos' : 'neg'}">${v > p ? '+' : ''}${v - p}</small>`);
+const band = (v) => (v == null ? ['–', 'b0'] : v >= 60 ? ['STRONG', 'b2'] : v >= 40 ? ['NEUTRAL', 'b1'] : ['WEAK', 'b4']);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const link = (s) => `#/stock/${encodeURIComponent(s)}`;
+const file = (s) => s.replace('^', '_');
+
+const WL_KEY = 'ssi.watchlists', SEEN_KEY = 'ssi.seen';
+const wl = {
+  all: () => JSON.parse(localStorage.getItem(WL_KEY) || '{"Main":[]}'),
+  save: (o) => localStorage.setItem(WL_KEY, JSON.stringify(o)),
+  has: (s) => Object.values(wl.all()).some((l) => l.includes(s)),
+  toggle(s, list = 'Main') {
+    const o = wl.all(); o[list] ??= [];
+    o[list] = o[list].includes(s) ? o[list].filter((x) => x !== s) : [...o[list], s];
+    wl.save(o);
+  },
+};
+
+function clearCharts() { charts.forEach((c) => c.remove()); charts = []; }
+function mkChart(el, opts = {}) {
+  const c = LightweightCharts.createChart(el, {
+    autoSize: true,
+    layout: { background: { color: 'transparent' }, textColor: C.muted, fontFamily: 'Inter' },
+    grid: { vertLines: { color: '#1a222b' }, horzLines: { color: '#1a222b' } },
+    rightPriceScale: { borderColor: C.line }, timeScale: { borderColor: C.line },
+    crosshair: { mode: 0 }, ...opts,
+  });
+  charts.push(c); return c;
+}
+const series = (t, v) => t.map((time, i) => ({ time, value: v[i] })).filter((p) => p.value != null);
+
+/* sortable table: cols = [{k,label,fmt,cls}] */
+function table(rows, cols, { sort = cols[1]?.k, desc = true, limit = 500 } = {}) {
+  const id = 't' + Math.random().toString(36).slice(2, 8);
+  const render = () => {
+    const sorted = [...rows].sort((a, b) => {
+      const x = a[sort], y = b[sort];
+      if (x == null) return 1; if (y == null) return -1;
+      return (x > y ? 1 : x < y ? -1 : 0) * (desc ? -1 : 1);
+    }).slice(0, limit);
+    $('#' + id).innerHTML = `<table><thead><tr>${cols.map((c) => `<th data-k="${c.k}" class="${c.cls || ''}">${c.label}${c.k === sort ? (desc ? ' ↓' : ' ↑') : ''}</th>`).join('')}</tr></thead>
+      <tbody>${sorted.map((r) => `<tr data-s="${esc(r.s ?? r.ind)}">${cols.map((c) => `<td class="${c.cls || 'num'}">${c.fmt ? c.fmt(r[c.k], r) : esc(r[c.k] ?? '–')}</td>`).join('')}</tr>`).join('')}</tbody></table>
+      ${rows.length > limit ? `<p class="muted pad">Showing ${limit} of ${rows.length}.</p>` : ''}${rows.length ? '' : '<p class="muted pad">Nothing matches.</p>'}`;
+  };
+  setTimeout(() => {
+    const el = $('#' + id); if (!el) return;
+    el.addEventListener('click', (e) => {
+      const th = e.target.closest('th');
+      if (th) { const k = th.dataset.k; desc = k === sort ? !desc : true; sort = k; render(); return; }
+      const tr = e.target.closest('tr[data-s]');
+      if (tr) location.hash = tr.closest('[data-kind=ind]') ? `#/sector/${encodeURIComponent(tr.dataset.s)}` : link(tr.dataset.s);
+    });
+    render();
+  });
+  return `<div class="tbl" id="${id}"></div>`;
+}
+
+const STOCK_COLS = [
+  { k: 's', label: 'Symbol', cls: 'l', fmt: (v, r) => `<b>${esc(v)}</b>${wl.has(v) ? ' ★' : ''}` },
+  { k: 'n', label: 'Name', cls: 'l muted', fmt: (v) => esc((v || '').slice(0, 28)) },
+  { k: 'ind', label: 'Industry', cls: 'l muted', fmt: (v) => esc(v || '') },
+  { k: 'st', label: 'Stage', cls: '', fmt: (v, r) => badge(v, r.sub) },
+  { k: 'wk', label: 'Wks', fmt: (v) => v },
+  { k: 'sc', label: 'Score', fmt: (v, r) => scoreChip(v) + delta(v, r.sc_prev) },
+  { k: 'rt', label: 'Rating', fmt: (v) => fmt(v, 0) },
+  { k: 'c', label: 'Close', fmt: (v) => fmt(v) },
+  { k: 'chg', label: '1W', fmt: pct },
+  { k: 'chg4', label: '4W', fmt: pct },
+  { k: 'chg52', label: '52W', fmt: pct },
+  { k: 'dma', label: 'vs 30W MA', fmt: pct },
+  { k: 'mrs', label: 'Mansfield RS', fmt: (v) => num(v, 1) },
+  { k: 'vr', label: 'Vol ×', fmt: (v) => fmt(v, 1) },
+  { k: 'off_hi', label: 'Off 52W hi', fmt: pct },
+  { k: 'to', label: '₹ Cr/wk', fmt: (v) => fmt(v, 1) },
+];
+
+/* ---------- views ---------- */
+async function viewMarket() {
+  const [b, idx] = await Promise.all([load('breadth.json'), load('indices.json')]);
+  const m = b.market, L = b.t.length - 1;
+  const s = (k) => b[k][L] ?? 0;
+  app.innerHTML = `
+  <h1>Market overview</h1><p class="sub">Stage of the Indian market from breadth across every NSE stock.</p>
+  <div class="grid g4">
+    <div class="card kpi"><div class="l">Market stage</div><div class="verdict" style="margin-top:8px">${esc(m.verdict)}</div><div class="d muted">Nifty 500: ${badge(m.bench_stage)} ${STAGE[m.bench_stage]}</div></div>
+    <div class="card kpi"><div class="l">Above 30-week MA</div><div class="v">${fmt(m.pct_above, 1)}%</div><div class="d">${num(m.pct_above_4w_change, 1)} pts in 4 weeks</div></div>
+    <div class="card kpi"><div class="l">Stage 2 / Stage 4</div><div class="v"><span class="pos">${fmt(m.pct_s2, 0)}%</span> / <span class="neg">${fmt(m.pct_s4, 0)}%</span></div><div class="d muted">share of stocks</div></div>
+    <div class="card kpi"><div class="l">52W highs − lows</div><div class="v">${num(b.nh[L] - b.nl[L], 0)}</div><div class="d muted">${b.nh[L]} highs · ${b.nl[L]} lows this week</div></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h2>Stocks by stage, now</h2>
+    <div class="stagebar">${[1, 2, 3, 4].map((k) => `<div class="b${k}" style="width:${s('s' + k)}%">${s('s' + k) > 6 ? `S${k} ${fmt(s('s' + k), 0)}%` : ''}</div>`).join('')}</div>
+  </div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card"><h2>% of stocks above their 30-week MA</h2><div class="chart" id="c1"></div></div>
+    <div class="card"><h2>Stage distribution over time</h2><div class="chart" id="c2"></div>
+      <div class="legend">${[1, 2, 3, 4].map((k) => `<span><i style="background:${C['s' + k]}"></i>Stage ${k}</span>`).join('')}</div></div>
+    <div class="card"><h2>New 52-week highs vs lows (weekly)</h2><div class="chart" id="c3"></div></div>
+    <div class="card"><h2>Advance/decline line (daily, cumulative)</h2><div class="chart" id="c4"></div></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h2>Indices</h2>${table(idx, STOCK_COLS.filter((c) => !['ind', 'to', 'vr'].includes(c.k)), { sort: 'mrs' })}</div>`;
+
+  const c1 = mkChart($('#c1'));
+  c1.addAreaSeries({ lineColor: C.accent, topColor: 'rgba(245,165,36,.25)', bottomColor: 'rgba(245,165,36,0)', lineWidth: 2 }).setData(series(b.t, b.pct_above));
+  const ref = c1.addLineSeries({ color: C.muted, lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+  ref.setData(b.t.map((time) => ({ time, value: 50 })));
+  c1.timeScale().fitContent();
+
+  const c2 = mkChart($('#c2'));
+  // stacked: draw cumulative areas, top layer first
+  const cum = b.t.map((_, i) => [b.s1[i] || 0, b.s2[i] || 0, b.s3[i] || 0, b.s4[i] || 0]);
+  [4, 3, 2, 1].forEach((k) => {
+    const v = cum.map((r) => r.slice(0, k).reduce((a, x) => a + x, 0));
+    c2.addAreaSeries({ lineColor: C['s' + k], topColor: C['s' + k], bottomColor: C['s' + k], lineWidth: 1, priceLineVisible: false, lastValueVisible: false }).setData(series(b.t, v));
+  });
+  c2.timeScale().fitContent();
+
+  const c3 = mkChart($('#c3'));
+  c3.addHistogramSeries({ priceLineVisible: false }).setData(b.t.map((time, i) => ({ time, value: b.nh[i], color: C.s2 })));
+  c3.addHistogramSeries({ priceLineVisible: false }).setData(b.t.map((time, i) => ({ time, value: -b.nl[i], color: C.s4 })));
+  c3.timeScale().fitContent();
+
+  const c4 = mkChart($('#c4'));
+  c4.addLineSeries({ color: C.s1, lineWidth: 2 }).setData(series(b.ad_t, b.ad_line));
+  c4.timeScale().fitContent();
+}
+
+async function viewSectors() {
+  const inds = await load('industries.json');
+  app.innerHTML = `<h1>Sectors &amp; industries</h1><p class="sub">Equal-weight index of each NSE industry, staged and ranked by relative strength against the Nifty 500.</p>
+  <div class="card" data-kind="ind">${table(inds, [
+    { k: 'ind', label: 'Industry', cls: 'l', fmt: (v) => `<b>${esc(v)}</b>` },
+    { k: 'n', label: 'Stocks', fmt: (v) => v },
+    { k: 'st', label: 'Stage', cls: '', fmt: (v) => badge(v) },
+    { k: 'wk', label: 'Wks', fmt: (v) => v },
+    { k: 'mrs', label: 'Mansfield RS', fmt: (v) => num(v, 1) },
+    { k: 'chg4', label: '4W', fmt: pct },
+    { k: 'pct_above', label: '% > 30W MA', fmt: (v) => fmt(v, 0) + '%' },
+    { k: 'pct_s2', label: '% Stage 2', fmt: (v) => `<span class="pos">${fmt(v, 0)}%</span>` },
+    { k: 'pct_s4', label: '% Stage 4', fmt: (v) => `<span class="neg">${fmt(v, 0)}%</span>` },
+    { k: 'top', label: 'Strongest', cls: 'l chips', fmt: (v) => v.slice(0, 4).map((s) => `<a href="${link(s)}">${esc(s)}</a>`).join('') },
+  ], { sort: 'mrs' })}</div>`;
+}
+
+async function viewSector(name) {
+  const [inds, stocks] = await Promise.all([load('industries.json'), load('stocks.json')]);
+  const ind = inds.find((x) => x.ind === name);
+  if (!ind) { app.innerHTML = '<p class="pad">Industry not found.</p>'; return; }
+  const rows = stocks.filter((x) => x.ind === name);
+  app.innerHTML = `<a href="#/sectors" class="muted">← Sectors</a><h1>${esc(name)} ${badge(ind.st)}</h1>
+  <p class="sub">${ind.n} stocks · Stage ${ind.st} (${STAGE[ind.st]}) for ${ind.wk} weeks · Mansfield RS ${fmt(ind.mrs, 1)}</p>
+  <div class="card"><div class="chart" id="sc"></div><div class="chart short" id="sr"></div></div>
+  <div class="card" style="margin-top:16px">${table(rows, STOCK_COLS.filter((c) => c.k !== 'ind'), { sort: 'mrs' })}</div>`;
+  const ch = ind.chart;
+  const a = mkChart($('#sc'));
+  a.addLineSeries({ color: C.text, lineWidth: 2 }).setData(series(ch.t, ch.c));
+  a.addLineSeries({ color: C.accent, lineWidth: 2 }).setData(series(ch.t, ch.ma));
+  a.timeScale().fitContent();
+  rsPane($('#sr'), ch.t, ch.mrs, a);
+}
+
+let resultView = localStorage.getItem('ssi.view') || 'table';
+function results(rows, opts) {
+  const id = 'r' + Math.random().toString(36).slice(2, 8);
+  setTimeout(() => {
+    const el = $('#' + id); if (!el) return;
+    el.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { resultView = b.dataset.v; localStorage.setItem('ssi.view', resultView); route(); }));
+    el.querySelector('[data-csv]').onclick = () => {
+      const keys = ['s', 'n', 'ind', 'sub', 'wk', 'sc', 'rt', 'c', 'chg', 'chg4', 'chg52', 'dma', 'mrs', 'vr', 'off_hi', 'to'];
+      const csv = [keys.join(','), ...rows.map((r) => keys.map((k) => JSON.stringify(r[k] ?? '')).join(','))].join('\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'stage-scan.csv'; a.click();
+    };
+    if (resultView === 'charts') gridCharts(el, rows.slice(0, 60));
+  });
+  return `<div id="${id}"><div class="row" style="margin-bottom:10px"><span class="muted">${rows.length} stocks</span><div class="spacer"></div>
+    <button class="btn ${resultView === 'table' ? 'on' : ''}" data-v="table">▤ Table</button><button class="btn ${resultView === 'charts' ? 'on' : ''}" data-v="charts">▦ Charts</button>
+    <button class="btn" data-csv>⤓ CSV</button></div>
+    ${resultView === 'table' ? table(rows, STOCK_COLS, opts) : `<div class="cgrid">${rows.slice(0, 60).map((r) => `<a class="card mini" href="${link(r.s)}" data-s="${esc(r.s)}">
+      <div class="row"><b>${esc(r.s)}</b><span class="muted" style="font-size:12px">${esc((r.n || '').slice(0, 26))}</span><div class="spacer"></div>${badge(r.st, r.sub)}</div>
+      <div class="muted" style="font-size:12px">₹${fmt(r.c)} ${pct(r.chg)} · Score ${scoreChip(r.sc)} · RS ${num(r.mrs, 1)}</div><div class="mchart"></div></a>`).join('')}</div>
+      ${rows.length > 60 ? '<p class="muted">Showing the first 60 charts.</p>' : ''}`}</div>`;
+}
+async function gridCharts(el, rows) {
+  const io = new IntersectionObserver((ents) => ents.forEach(async (e) => {
+    if (!e.isIntersecting) return; io.unobserve(e.target);
+    const s = e.target.dataset.s, d = await load(`stocks/${file(s)}.json`).catch(() => null); if (!d) return;
+    const n = 60, t = d.t.slice(-n);
+    const c = mkChart(e.target.querySelector('.mchart'), { handleScroll: false, handleScale: false, timeScale: { borderColor: C.line }, rightPriceScale: { borderColor: C.line } });
+    c.addCandlestickSeries({ upColor: C.s2, downColor: C.s4, borderVisible: false, wickUpColor: C.s2, wickDownColor: C.s4, priceLineVisible: false })
+      .setData(t.map((time, i) => { const j = d.t.length - n + i; return { time, open: d.o[j], high: d.h[j], low: d.l[j], close: d.c[j] }; }));
+    c.addLineSeries({ color: C.accent, lineWidth: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(t, d.ma.slice(-n)));
+    c.addLineSeries({ color: C.muted, lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(t, d.ma10.slice(-n)));
+    const v = c.addHistogramSeries({ priceScaleId: 'v', priceLineVisible: false, lastValueVisible: false, color: 'rgba(122,162,200,.3)' });
+    c.priceScale('v').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+    v.setData(series(t, d.v.slice(-n)));
+    c.timeScale().fitContent();
+  }), { rootMargin: '200px' });
+  el.querySelectorAll('.mini').forEach((m) => io.observe(m));
+}
+
+const SCANS = {
+  breakouts: ['Stage 2 breakouts', 'Moved from Stage 1 to Stage 2 in the last two weeks, ranked by breakout volume.'],
+  early2: ['Early Stage 2', 'In Stage 2 for 8 weeks or less with positive relative strength.'],
+  continuation: ['Stage 2 continuation', 'Established Stage 2 stocks pulled back to within 8% of a rising 30-week MA.'],
+  near_breakout: ['Near breakout', 'Stage 1 bases trading within 5% of their 26-week resistance.'],
+  rs_leaders: ['RS leaders', 'Top 100 by Mansfield relative strength.'],
+  rs_turning: ['RS turning positive', 'Mansfield RS crossed above zero this week.'],
+  volume_spikes: ['Volume spikes', 'Up weeks on 2.5× or more of 10-week average volume.'],
+  topping: ['New Stage 3', 'Entered Stage 3 (topping) within the last four weeks.'],
+  breakdowns: ['Stage 4 breakdowns', 'Moved into Stage 4 in the last two weeks, ranked by volume.'],
+  rs_laggards: ['RS laggards', 'Bottom 100 by Mansfield relative strength.'],
+};
+async function viewScans(which = 'breakouts') {
+  const [sc, stocks] = await Promise.all([load('scans.json'), load('stocks.json')]);
+  const by = Object.fromEntries(stocks.map((x) => [x.s, x]));
+  const rows = (sc[which] || []).map((s) => by[s]).filter(Boolean);
+  app.innerHTML = `<h1>Scans</h1><p class="sub">Liquid NSE stocks only: price ≥ ₹5 and ≥ ₹1 crore average weekly turnover.</p>
+  <div class="tabs">${Object.entries(SCANS).map(([k, [n]]) => `<button class="${k === which ? 'on' : ''}" data-k="${k}">${n} <span class="muted">${sc[k]?.length ?? 0}</span></button>`).join('')}</div>
+  <div class="card"><h2>${SCANS[which][0]}</h2><p class="muted" style="margin-top:-6px">${SCANS[which][1]}</p>${results(rows, { sort: which.includes('break') || which === 'volume_spikes' ? 'vr' : 'mrs', desc: which !== 'rs_laggards' })}</div>`;
+  app.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => (location.hash = `#/scans/${b.dataset.k}`)));
+}
+
+async function viewScreener() {
+  const stocks = await load('stocks.json');
+  const inds = [...new Set(stocks.map((x) => x.ind))].sort();
+  const saved = JSON.parse(localStorage.getItem('ssi.screener') || '{}');
+  app.innerHTML = `<h1>Screener</h1><p class="sub">Filter every NSE stock by stage, relative strength, trend and liquidity.</p>
+  <div class="card"><form class="filters" id="f">
+    <label>Stage<select name="st"><option value="">Any</option>${[1, 2, 3, 4].map((k) => `<option value="${k}">${k} – ${STAGE[k]}</option>`).join('')}</select></label>
+    <label>Max weeks in stage<input name="wk" type="number" min="1"></label>
+    <label>Industry<select name="ind"><option value="">Any</option>${inds.map((i) => `<option>${esc(i)}</option>`).join('')}</select></label>
+    <label>Min Trend Score<input name="sc" type="number" min="0" max="10"></label>
+    <label>Min Rating (1-99)<input name="rt" type="number" min="1" max="99"></label>
+    <label>Min Mansfield RS<input name="mrs" type="number" step="any"></label>
+    <label>Max % from 30W MA<input name="dma" type="number" step="any"></label>
+    <label>Max % below 52W high<input name="off" type="number" step="any"></label>
+    <label>Min volume ×<input name="vr" type="number" step="any"></label>
+    <label>Min ₹ Cr/week<input name="to" type="number" step="any"></label>
+    <label>Min price ₹<input name="c" type="number" step="any"></label>
+  </form><div id="res"></div></div>`;
+  const f = $('#f');
+  Object.entries(saved).forEach(([k, v]) => f.elements[k] && (f.elements[k].value = v));
+  const run = () => {
+    const v = Object.fromEntries(new FormData(f));
+    localStorage.setItem('ssi.screener', JSON.stringify(v));
+    const n = (k) => (v[k] === '' ? null : Number(v[k]));
+    const rows = stocks.filter((x) =>
+      (!v.st || x.st == v.st) && (n('wk') == null || x.wk <= n('wk')) && (!v.ind || x.ind === v.ind) && (n('sc') == null || (x.sc ?? -1) >= n('sc')) && (n('rt') == null || (x.rt ?? 0) >= n('rt')) &&
+      (n('mrs') == null || (x.mrs ?? -1e9) >= n('mrs')) && (n('dma') == null || (x.dma ?? 1e9) <= n('dma')) &&
+      (n('off') == null || (x.off_hi ?? -1e9) >= -n('off')) && (n('vr') == null || (x.vr ?? 0) >= n('vr')) &&
+      (n('to') == null || (x.to ?? 0) >= n('to')) && (n('c') == null || (x.c ?? 0) >= n('c')));
+    clearCharts();
+    $('#res').innerHTML = results(rows, { sort: 'sc' });
+  };
+  let tm; f.oninput = () => { clearTimeout(tm); tm = setTimeout(run, 250); }; run();
+}
+
+function rsPane(el, t, mrs, main) {
+  const c = mkChart(el, { timeScale: { visible: true, borderColor: C.line } });
+  c.addBaselineSeries({ baseValue: { type: 'price', price: 0 }, topLineColor: C.s2, bottomLineColor: C.s4, topFillColor1: 'rgba(47,191,113,.25)', topFillColor2: 'rgba(47,191,113,0)', bottomFillColor1: 'rgba(239,83,80,0)', bottomFillColor2: 'rgba(239,83,80,.25)', lineWidth: 2 }).setData(series(t, mrs));
+  c.timeScale().fitContent();
+  // keep the two panes scrolled together
+  let lock = false;
+  const sync = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (lock || !r) return; lock = true; b.timeScale().setVisibleLogicalRange(r); lock = false; });
+  sync(main, c); sync(c, main);
+  return c;
+}
+
+let chartMode = 'W';
+async function viewStock(sym) {
+  const isIdx = sym.startsWith('^');
+  const [list, ch] = await Promise.all([load(isIdx ? 'indices.json' : 'stocks.json'), load(`stocks/${file(sym)}.json`).catch(() => null)]);
+  const x = list.find((r) => r.s === sym);
+  if (!x || !ch) { app.innerHTML = `<p class="pad">No data for ${esc(sym)}.</p>`; return; }
+  const runs = [];
+  ch.st.forEach((s, i) => { if (!runs.length || runs.at(-1).s !== s) runs.push({ s, from: ch.t[i], n: 0 }); runs.at(-1).n++; });
+  const sc = x.sc, d = sc != null && x.sc_prev != null ? sc - x.sc_prev : 0;
+  const range = sc == null ? '' : sc >= 7 ? 'Strong' : sc >= 4 ? 'Neutral' : 'Weak';
+  const [rb, rcl] = band(x.rt), [sb, scl] = band(x.sec);
+  const hist = ch.t.map((t, i) => ({ t, mrs: ch.mrs[i], sc: ch.sc[i], sub: ch.sub[i], st: ch.st[i] })).slice(-12).reverse();
+  app.innerHTML = `
+  <div class="row"><h1>${esc(sym.replace('^', ''))} <span class="muted" style="font-weight:400;font-size:16px">${esc(x.n)}</span></h1><div class="spacer"></div>
+    ${isIdx ? '' : `<button class="btn ${wl.has(sym) ? 'on' : ''}" id="wlb">${wl.has(sym) ? '★ In watchlist' : '☆ Add to watchlist'}</button>`}</div>
+  <div class="grid" style="grid-template-columns:minmax(260px,1fr) minmax(0,3fr);margin-top:10px">
+    <div>
+      <div class="card"><div class="row"><h2 style="margin:0">Trend Score</h2><div class="spacer"></div>${d ? `<span class="badge ${d > 0 ? 'b2' : 'b4'}">${d > 0 ? 'RISING +' + d : 'FALLING ' + d}</span>` : '<span class="badge b0">UNCHANGED</span>'}</div>
+        <div class="scale">${[...Array(11).keys()].map((i) => `<span class="${i === sc ? 'on ' + scoreCls(i) : ''}">${i}</span>`).join('')}</div>
+        <div class="grad"></div>
+        <div class="tri">
+          <div class="${rcl}x"><div class="muted">Rating</div><b>${x.rt ?? "–"}</b><span class="badge ${rcl}">${rb}</span></div>
+          <div class="${scl}x"><div class="muted">Sector</div><b>${x.sec != null ? x.sec + '%' : '–'}</b><span class="badge ${scl}">${sb}</span></div>
+          <div class="${x.st === 2 ? 'b2' : x.st === 4 ? 'b4' : 'b1'}x"><div class="muted">Stage</div><b>${x.sub}</b><span class="badge b${x.st}">${STAGE[x.st].toUpperCase()}</span></div>
+        </div>
+        <p style="margin:12px 0 0">${esc(sym.replace('^', ''))} has a Trend Score of <b>${sc ?? '–'} out of 10</b>${range ? `, in the ${range} range` : ''}${d ? `, ${d > 0 ? 'up' : 'down'} ${Math.abs(d)} from last week` : ', unchanged from last week'}. It has been in Stage ${x.st} (${STAGE[x.st]}) for ${x.wk} week${x.wk === 1 ? '' : 's'}.</p>
+      </div>
+      <div class="card" style="margin-top:12px">
+        ${[['Industry', esc(x.ind)], ['Close', '₹' + fmt(x.c) + ' ' + pct(x.chg)], ['30-week MA', fmt(x.ma) + ' ' + pct(x.dma)], ['MA slope (5 wks)', pct(x.slope)], ['Mansfield RS', num(x.mrs, 2)], ['Volume vs 10W avg', fmt(x.vr, 1) + '×'], ['Resistance / support', fmt(x.res) + ' / ' + fmt(x.sup)], ['52-week high', fmt(x.hi52) + ' ' + pct(x.off_hi)], ['Turnover ₹ Cr/wk', fmt(x.to, 1)]]
+          .map(([a, b]) => `<div class="stat"><span class="muted">${a}</span><span>${b}</span></div>`).join('')}
+      </div>
+      <div class="card" style="margin-top:12px;padding:0"><table class="hist"><thead><tr><th class="l">Week</th><th>Mansfield RS</th><th>Score</th><th>Stage</th></tr></thead><tbody>
+        ${hist.map((h) => `<tr><td class="l num">${h.t}</td><td class="num">${num(h.mrs, 2)}</td><td>${scoreChip(h.sc)}</td><td>${badge(h.st, h.sub)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="card" style="margin-top:12px"><h2>Stage history</h2>
+        ${runs.slice(-8).reverse().map((r) => `<div class="stat"><span>${badge(r.s)} <span class="muted">from ${r.from}</span></span><span>${r.n} wks</span></div>`).join('')}</div>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:8px"><span class="muted" id="ohlc" style="font:12px var(--mono)"></span><div class="spacer"></div>
+        <button class="btn ${chartMode === 'W' ? 'on' : ''}" data-m="W">W</button><button class="btn ${chartMode === 'D' ? 'on' : ''}" data-m="D">D</button></div>
+      <div class="chart tall" id="pc"></div>
+      ${chartMode === 'W' ? `<div class="muted cap">Mansfield RS vs Nifty 500 (dotted: 10-week average)</div><div class="chart short" id="rc"></div>
+      <div class="muted cap">Trend Score</div><div class="chart short" id="scc"></div>` : ''}
+      <div class="legend">${chartMode === 'W' ? `<span><i style="background:${C.accent}"></i>30-week MA</span><span><i style="background:${C.muted}"></i>10-week MA (dotted)</span><span>Candle colour = stage</span><span>▲▼ high-volume weeks (2× avg)</span>` : `<span><i style="background:${C.accent}"></i>150-day MA</span><span><i style="background:${C.muted}"></i>50-day MA (dotted)</span>`}<span><i style="background:${C.s4}"></i>Resistance</span><span><i style="background:${C.s2}"></i>Support</span></div>
+    </div>
+  </div>`;
+  const wb = $('#wlb'); if (wb) wb.onclick = () => { wl.toggle(sym); route(); };
+  app.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { chartMode = b.dataset.m; route(); }));
+
+  const W = chartMode === 'W';
+  const D = W ? { t: ch.t, o: ch.o, h: ch.h, l: ch.l, c: ch.c, v: ch.v, slow: ch.ma, fast: ch.ma10 }
+    : { t: ch.d.t, o: ch.d.open, h: ch.d.high, l: ch.d.low, c: ch.d.close, v: ch.d.volume, slow: ch.d.ma150, fast: ch.d.ma50 };
+  const pc = mkChart($('#pc'));
+  const candles = pc.addCandlestickSeries({ upColor: C.s2, downColor: C.s4, borderVisible: false, wickUpColor: C.s2, wickDownColor: C.s4 });
+  candles.setData(D.t.map((time, i) => {
+    const bar = { time, open: D.o[i], high: D.h[i], low: D.l[i], close: D.c[i] };
+    if (W) { const col = C['s' + ch.st[i]] || C.muted; bar.color = col; bar.wickColor = col; }
+    return bar;
+  }));
+  pc.addLineSeries({ color: C.accent, lineWidth: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(D.t, D.slow));
+  pc.addLineSeries({ color: C.muted, lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(D.t, D.fast));
+  if (x.res) candles.createPriceLine({ price: x.res, color: C.s4, lineStyle: 2, lineWidth: 1, title: 'R' });
+  if (x.sup) candles.createPriceLine({ price: x.sup, color: C.s2, lineStyle: 2, lineWidth: 1, title: 'S' });
+  if (W) candles.setMarkers(ch.t.map((time, i) => ch.hv[i] ? { time, position: ch.hv[i] > 0 ? 'belowBar' : 'aboveBar', color: ch.hv[i] > 0 ? C.s2 : C.s4, shape: ch.hv[i] > 0 ? 'arrowUp' : 'arrowDown' } : null).filter(Boolean));
+  if (!isIdx) {
+    const vol = pc.addHistogramSeries({ priceScaleId: 'vol', priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false });
+    pc.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    vol.setData(D.t.map((time, i) => ({ time, value: D.v[i], color: D.c[i] >= D.o[i] ? 'rgba(47,191,113,.35)' : 'rgba(239,83,80,.35)' })));
+  }
+  const last = D.t.length - 1;
+  const showO = (i) => { if (i == null || i < 0) i = last; $('#ohlc').innerHTML = `${D.t[i]} O ${fmt(D.o[i])} H ${fmt(D.h[i])} L ${fmt(D.l[i])} C ${fmt(D.c[i])}${D.v[i] ? ' Vol ' + Number(D.v[i]).toLocaleString('en-IN') : ''}`; };
+  pc.subscribeCrosshairMove((p) => showO(p.time ? D.t.indexOf(p.time) : null)); showO();
+  if (!W) { pc.timeScale().fitContent(); return; }
+  pc.timeScale().fitContent();
+  const rc = rsPane($('#rc'), ch.t, ch.mrs, pc);
+  rc.addLineSeries({ color: C.muted, lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(ch.t, ch.mrs_ma));
+  const scc = mkChart($('#scc'));
+  scc.addLineSeries({ color: C.text, lineWidth: 2 }).setData(series(ch.t, ch.sc));
+  const sl = scc.addLineSeries({ color: 'transparent', priceLineVisible: false, lastValueVisible: false });
+  sl.setData(series(ch.t, ch.sc.map(() => 5)));
+  sl.createPriceLine({ price: 7, color: C.s2, lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
+  sl.createPriceLine({ price: 3, color: C.s4, lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
+  scc.timeScale().fitContent();
+  let lock = false;
+  [pc, rc, scc].forEach((a) => a.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (lock || !r) return; lock = true; [pc, rc, scc].forEach((b) => b !== a && b.timeScale().setVisibleLogicalRange(r)); lock = false; }));
+}
+
+async function viewWatchlist() {
+  const [stocks, changes] = await Promise.all([load('stocks.json'), load('changes.json')]);
+  const by = Object.fromEntries(stocks.map((x) => [x.s, x]));
+  const lists = wl.all();
+  const names = Object.keys(lists);
+  let cur = sessionStorage.getItem('ssi.curlist') || names[0];
+  if (!lists[cur]) cur = names[0];
+  const syms = lists[cur];
+  const alerts = changes.filter((c) => Object.values(lists).flat().includes(c.s));
+  localStorage.setItem(SEEN_KEY, (await load('meta.json')).asof);
+  $('#alertdot').hidden = true;
+  app.innerHTML = `<h1>Watchlists</h1><p class="sub">Saved in this browser. Stage changes this week show as alerts.</p>
+  ${alerts.length ? `<div class="alert"><b>Stage changes this week:</b> ${alerts.map((a) => `<a href="${link(a.s)}"><b>${esc(a.s)}</b></a> ${badge(a.from)} → ${badge(a.to)}`).join(' &nbsp; ')}</div>` : ''}
+  <div class="row" style="margin-bottom:14px"><div class="tabs" style="margin:0">${names.map((n) => `<button class="${n === cur ? 'on' : ''}" data-n="${esc(n)}">${esc(n)} <span class="muted">${lists[n].length}</span></button>`).join('')}</div>
+    <button class="btn" id="newl">+ New list</button>${names.length > 1 ? '<button class="btn" id="dell">Delete list</button>' : ''}
+    <div class="spacer"></div><input id="addsym" placeholder="Add symbol…" list="symlist" style="background:var(--bg);border:1px solid var(--line);color:var(--text);padding:6px 10px;border-radius:6px"><button class="btn" id="addb">Add</button>
+    <button class="btn" id="exp">Export</button><button class="btn" id="imp">Import</button></div>
+  <div class="card">${syms.length ? table(syms.map((s) => by[s]).filter(Boolean), [...STOCK_COLS, { k: 's', label: '', cls: 'l', fmt: (v) => `<a href="#" data-rm="${esc(v)}" class="muted">✕</a>` }], { sort: 'mrs' }) : '<p class="muted">No stocks yet. Add one above, or use ☆ on any stock page.</p>'}</div>`;
+  app.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => { sessionStorage.setItem('ssi.curlist', b.dataset.n); route(); }));
+  $('#newl').onclick = () => { const n = prompt('List name'); if (n) { const o = wl.all(); o[n] ??= []; wl.save(o); sessionStorage.setItem('ssi.curlist', n); route(); } };
+  const dl = $('#dell'); if (dl) dl.onclick = () => { if (confirm(`Delete "${cur}"?`)) { const o = wl.all(); delete o[cur]; wl.save(o); sessionStorage.removeItem('ssi.curlist'); route(); } };
+  const add = () => { const s = $('#addsym').value.trim().toUpperCase(); if (by[s] && !syms.includes(s)) { wl.toggle(s, cur); route(); } };
+  $('#addb').onclick = add; $('#addsym').onkeydown = (e) => e.key === 'Enter' && add();
+  $('#exp').onclick = () => navigator.clipboard.writeText(JSON.stringify(wl.all())).then(() => alert('Watchlists copied to clipboard.'));
+  $('#imp').onclick = () => { const t = prompt('Paste exported watchlists'); try { if (t) { wl.save(JSON.parse(t)); route(); } } catch { alert('That is not a valid export.'); } };
+  app.addEventListener('click', (e) => { const rm = e.target.closest('[data-rm]'); if (rm) { e.preventDefault(); e.stopPropagation(); wl.toggle(rm.dataset.rm, cur); route(); } }, { capture: true, once: false });
+}
+
+async function viewReport() {
+  const [rep, stocks] = await Promise.all([load('report.json'), load('stocks.json')]);
+  const by = Object.fromEntries(stocks.map((x) => [x.s, x]));
+  const cols = STOCK_COLS.filter((c) => ['s', 'n', 'ind', 'st', 'c', 'chg', 'mrs', 'vr'].includes(c.k));
+  const sec = (title, list) => `<div class="card"><h2>${title}</h2>${table(list.map((s) => by[s]).filter(Boolean), cols, { sort: 'mrs' })}</div>`;
+  app.innerHTML = `<h1>Weekly report</h1><p class="sub">Week ending ${rep.asof}. Written automatically from the data.</p>
+  <div class="card"><ul class="sum">${rep.summary.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>
+  <div class="card" style="margin-top:16px"><h2>Indices</h2>${table(rep.indices, STOCK_COLS.filter((c) => ['s', 'n', 'st', 'wk', 'c', 'chg', 'chg4', 'dma', 'mrs'].includes(c.k)), { sort: 'mrs' })}</div>
+  <div class="grid g2" style="margin-top:16px">${sec('New Stage 2 breakouts', rep.breakouts)}${sec('Relative-strength leaders', rep.leaders)}${sec('New Stage 4 breakdowns', rep.breakdowns)}</div>`;
+}
+
+/* ---------- router ---------- */
+async function route() {
+  clearCharts();
+  const [, page = '', arg] = location.hash.split('/');
+  const a = arg && decodeURIComponent(arg);
+  document.querySelectorAll('nav a').forEach((n) => n.classList.toggle('on', n.getAttribute('href') === `#/${page}` || (page === 'sector' && n.getAttribute('href') === '#/sectors')));
+  try {
+    await ({ '': viewMarket, sectors: viewSectors, sector: () => viewSector(a), scans: () => viewScans(a), screener: viewScreener,
+      stock: () => viewStock(a), watchlist: viewWatchlist, report: viewReport }[page] || viewMarket)();
+  } catch (e) {
+    console.error(e);
+    app.innerHTML = `<p class="pad">Could not load data (${esc(e.message)}). Run <code>python pipeline/build.py</code> first.</p>`;
+  }
+  scrollTo(0, 0);
+}
+
+(async function init() {
+  window.addEventListener('hashchange', route);
+  route();
+  try {
+    const [meta, stocks, changes] = await Promise.all([load('meta.json'), load('stocks.json'), load('changes.json')]);
+    $('#asof').textContent = `week ending ${meta.asof} · ${meta.count} stocks`;
+    $('#symlist').innerHTML = stocks.map((x) => `<option value="${esc(x.s)}">${esc(x.n)}</option>`).join('');
+    const mine = Object.values(wl.all()).flat();
+    $('#alertdot').hidden = !(localStorage.getItem(SEEN_KEY) !== meta.asof && changes.some((c) => mine.includes(c.s)));
+    $('#search').onsubmit = (e) => {
+      e.preventDefault();
+      const q = $('#q').value.trim().toUpperCase();
+      const hit = stocks.find((x) => x.s === q) || stocks.find((x) => x.n.toUpperCase().includes(q));
+      if (hit) { location.hash = link(hit.s); $('#q').value = ''; }
+    };
+  } catch { /* data missing – route() shows the message */ }
+})();
