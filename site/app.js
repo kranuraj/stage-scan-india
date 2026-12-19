@@ -288,6 +288,7 @@ function rsPane(el, t, mrs, main) {
 }
 
 let chartMode = 'W';
+let showBg = (() => { try { return localStorage.getItem('ssi.bg') !== '0'; } catch { return true; } })();
 let showMa40 = (() => { try { return localStorage.getItem('ssi.ma40') === '1'; } catch { return false; } })();
 async function viewStock(sym) {
   const isIdx = sym.startsWith('^');
@@ -326,15 +327,17 @@ async function viewStock(sym) {
     </div>
     <div class="card">
       <div class="row" style="margin-bottom:8px"><span class="muted" id="ohlc" style="font:12px var(--mono)"></span><div class="spacer"></div>
+        <button class="btn ${showBg ? 'on' : ''}" id="bgb" title="Shade the chart by stage">Stages</button>
         <button class="btn ${showMa40 ? 'on' : ''}" id="ma40b" title="Slower long-term trend line; not used for stages">${chartMode === 'W' ? '40W' : '200D'} MA</button>
         <button class="btn ${chartMode === 'W' ? 'on' : ''}" data-m="W">W</button><button class="btn ${chartMode === 'D' ? 'on' : ''}" data-m="D">D</button></div>
       <div class="chart tall" id="pc"></div>
       ${chartMode === 'W' ? `<div class="muted cap">Mansfield RS vs Nifty 500 (dotted: 10-week average)</div><div class="chart short" id="rc"></div>
       <div class="muted cap">Trend Score</div><div class="chart short" id="scc"></div>` : ''}
-      <div class="legend">${chartMode === 'W' ? `<span><i style="background:${C.accent}"></i>30-week MA</span><span><i style="background:${C.muted}"></i>10-week MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.s1}"></i>40-week MA</span>` : ''}<span>Candle colour = stage</span><span>▲▼ high-volume weeks (2× avg)</span>` : `<span><i style="background:${C.accent}"></i>150-day MA</span><span><i style="background:${C.muted}"></i>50-day MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.s1}"></i>200-day MA</span>` : ''}`}<span><i style="background:${C.s4}"></i>Resistance</span><span><i style="background:${C.s2}"></i>Support</span></div>
+      <div class="legend">${chartMode === 'W' ? `<span><i style="background:${C.accent}"></i>30-week MA</span><span><i style="background:${C.muted}"></i>10-week MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.s1}"></i>40-week MA</span>` : ''}<span>Candle colour = stage</span>${showBg ? `<span>Background: ${[1, 2, 3, 4].map((k) => `<i style="background:${C['s' + k]};opacity:.5"></i>${k}`).join(' ')}</span>` : ''}<span>▲▼ high-volume weeks (2× avg)</span>` : `<span><i style="background:${C.accent}"></i>150-day MA</span><span><i style="background:${C.muted}"></i>50-day MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.s1}"></i>200-day MA</span>` : ''}`}<span><i style="background:${C.s4}"></i>Resistance</span><span><i style="background:${C.s2}"></i>Support</span></div>
     </div>
   </div>`;
   const wb = $('#wlb'); if (wb) wb.onclick = () => { wl.toggle(sym); route(); };
+  $('#bgb').onclick = () => { showBg = !showBg; try { localStorage.setItem('ssi.bg', showBg ? '1' : '0'); } catch {} route(); };
   $('#ma40b').onclick = () => { showMa40 = !showMa40; try { localStorage.setItem('ssi.ma40', showMa40 ? '1' : '0'); } catch {} route(); };
   app.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { chartMode = b.dataset.m; route(); }));
 
@@ -342,6 +345,26 @@ async function viewStock(sym) {
   const D = W ? { t: ch.t, o: ch.o, h: ch.h, l: ch.l, c: ch.c, v: ch.v, slow: ch.ma, fast: ch.ma10, long: ch.ma40 }
     : { t: ch.d.t, o: ch.d.open, h: ch.d.high, l: ch.d.low, c: ch.d.close, v: ch.d.volume, slow: ch.d.ma150, fast: ch.d.ma50, long: ch.d.ma200 };
   const pc = mkChart($('#pc'));
+  if (showBg) {
+    // stage of each bar: weekly directly; daily from the week the day falls in
+    let j = 0;
+    const st = W ? ch.st : D.t.map((d) => { while (j < ch.t.length - 1 && ch.t[j] < d) j++; return ch.st[j]; });
+    // one solid area per run of the same stage (the library joins a series across gaps)
+    const TINT = { 1: 'rgba(122,162,200,.2)', 2: 'rgba(47,191,113,.2)', 3: 'rgba(245,165,36,.2)', 4: 'rgba(239,83,80,.2)' };
+    const fixed = () => ({ priceRange: { minValue: 0, maxValue: 1 } });
+    let from = 0;
+    for (let i = 1; i <= D.t.length; i++) {
+      if (i < D.t.length && st[i] === st[from]) continue;
+      if (TINT[st[from]]) {
+        const a = pc.addAreaSeries({ priceScaleId: 'bg', lineColor: 'rgba(0,0,0,0)', lineWidth: 1, topColor: TINT[st[from]], bottomColor: TINT[st[from]],
+          priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: fixed });
+        // run to the first bar of the next stage, so bands meet without a gap
+        a.setData(D.t.slice(from, Math.min(i + 1, D.t.length)).map((time) => ({ time, value: 1 })));
+      }
+      from = i;
+    }
+    pc.priceScale('bg').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false });
+  }
   const candles = pc.addCandlestickSeries({ upColor: C.s2, downColor: C.s4, borderVisible: false, wickUpColor: C.s2, wickDownColor: C.s4 });
   candles.setData(D.t.map((time, i) => {
     const bar = { time, open: D.o[i], high: D.h[i], low: D.l[i], close: D.c[i] };
