@@ -385,7 +385,7 @@ async function viewStock(sym) {
     </div>
     <div class="card">
       <div class="row" style="margin-bottom:8px"><span id="ohlc"></span><div class="spacer"></div>
-        <button class="btn ${showBg ? 'on' : ''}" id="bgb" title="Shade the chart by stage">Stages</button>
+        <button class="btn ${showBg ? 'on' : ''}" id="bgb" title="Turn the stage background colours on or off">BG colours</button>
         <button class="btn ${mono ? 'on' : ''}" id="monob" title="Black and white candles and volume">B/W</button>
         <button class="btn ${showMa40 ? 'on' : ''}" id="ma40b" title="Slower long-term trend line; not used for stages">${chartMode === 'W' ? '40W' : '200D'} MA</button>
         <button class="btn ${chartMode === 'W' ? 'on' : ''}" data-m="W">W</button><button class="btn ${chartMode === 'D' ? 'on' : ''}" data-m="D">D</button></div>
