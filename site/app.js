@@ -287,10 +287,10 @@ async function viewScans(which = 'breakouts') {
   const all = (sc[which] || []).map((s) => by[s]).filter(Boolean);
   const rows = all.filter((x) => (x.sc ?? -1) >= minSc);
   app.innerHTML = `<h1>Scans</h1><p class="sub">Liquid NSE and BSE stocks only: price ≥ ₹5 and ≥ ₹1 crore average weekly turnover.</p>
-  <div class="tabs">${Object.entries(SCANS).map(([k, [n]]) => `<button class="${k === which ? 'on' : ''}" data-k="${k}">${n} <span class="muted">${sc[k]?.length ?? 0}</span></button>`).join('')}</div>
-  <div class="card"><h2>${SCANS[which][0]}</h2><p class="muted" style="margin-top:-6px">${SCANS[which][1]}</p>
-  <div class="row minsc"><span class="muted">Min Trend Score</span><div class="seg">${[0, 5, 6, 7, 8, 9, 10].map((v) => `<button class="${v === minSc ? 'on' : ''}" data-ms="${v}">${v ? v + (v < 10 ? '+' : '') : 'Any'}</button>`).join('')}</div>
-  ${minSc ? `<span class="muted">${rows.length} of ${all.length}</span>` : ''}</div>${results(rows, { sort: which.includes('break') || which === 'volume_spikes' ? 'vr' : 'mrs', desc: which !== 'rs_laggards' })}</div>`;
+  <div class="tabs">${Object.entries(SCANS).map(([k, [n]]) => `<button class="${k === which ? 'on' : ''}" data-k="${k}">${n}<span class="cnt">${sc[k]?.length ?? 0}</span></button>`).join('')}</div>
+  <div class="card"><div class="row scanhd"><div><h2>${SCANS[which][0]}</h2><p class="muted" style="margin:-6px 0 0">${SCANS[which][1]}</p></div><div class="spacer"></div>
+  <div class="row minsc"><span class="mslbl">Trend Score</span><div class="seg">${[0, 5, 6, 7, 8, 9, 10].map((v) => `<button class="${v === minSc ? 'on' : ''}" data-ms="${v}">${v ? v + (v < 10 ? '+' : '') : 'Any'}</button>`).join('')}</div>
+  ${minSc ? `<span class="muted">${rows.length} of ${all.length}</span>` : ''}</div></div>${results(rows, { sort: which.includes('break') || which === 'volume_spikes' ? 'vr' : 'mrs', desc: which !== 'rs_laggards' })}</div>`;
   app.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => (location.hash = `#/scans/${b.dataset.k}`)));
   app.querySelectorAll('[data-ms]').forEach((b) => (b.onclick = () => { try { localStorage.setItem('ssi.minsc', b.dataset.ms); } catch {} route(); }));
 }

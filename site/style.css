@@ -336,3 +336,19 @@ h1.sth .ex.big{vertical-align:0;line-height:1.5}
 /* scan chips: always one row; compact, scrolls sideways if the screen is narrow */
 .tabs{flex-wrap:nowrap;overflow-x:auto;gap:5px}
 .tabs button{flex:none;white-space:nowrap;padding:6px 10px;font-size:13px;min-height:32px;gap:4px}
+.tabs .cnt{font-size:11px;font-weight:600;line-height:1;padding:3px 6px;border-radius:999px;background:var(--fill);color:var(--muted2);font-variant-numeric:tabular-nums;margin-left:2px}
+.tabs button.on .cnt{background:rgba(255,255,255,.25);color:#fff}
+.tabs button{padding:6px 9px;font-size:12.5px;gap:4px}
+.tabs{gap:4px}
+.tabs .cnt{padding:2px 5px;font-size:10.5px}
+.scanhd{align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.scanhd .minsc{margin:0;gap:10px;align-items:center}
+.mslbl{font-size:13px;font-weight:600;color:var(--text)}
+/* stock page: both columns end at the same line */
+@media (min-width:1025px){
+  .split{align-items:stretch}
+  .split>div:first-child{display:flex;flex-direction:column}
+  .split>div:first-child>.card:last-child{flex:1}
+  .split>.card{position:static;display:flex;flex-direction:column}
+  .split>.card .legend{margin-top:auto;padding-top:10px}
+}
