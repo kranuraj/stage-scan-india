@@ -301,7 +301,7 @@ async function viewScreener() {
   const subs = [...new Set(stocks.map((x) => x.subi).filter(Boolean))].sort();
   const saved = JSON.parse(localStorage.getItem('ssi.screener') || '{}');
   app.innerHTML = `<h1>Screener</h1><p class="sub">Filter every NSE and BSE stock by stage, relative strength, trend and liquidity.</p>
-  <div class="card"><form class="filters" id="f">
+  <div class="card"><details class="fbox"${innerWidth > 760 ? ' open' : ''}><summary>Filters <span id="fcount"></span></summary><form class="filters" id="f">
     <label>Stage<select name="st"><option value="">Any</option>${[1, 2, 3, 4].map((k) => `<option value="${k}">${k} – ${STAGE[k]}</option>`).join('')}</select></label>
     <label>Max weeks in stage<input name="wk" type="number" min="1"></label>
     <label>Exchange<select name="ex"><option value="">NSE + BSE</option><option value="NSE">NSE</option><option value="BSE">BSE only</option></select></label>
@@ -315,12 +315,13 @@ async function viewScreener() {
     <label>Min volume ×<input name="vr" type="number" step="any"></label>
     <label>Min ₹ Cr/week<input name="to" type="number" step="any"></label>
     <label>Min price ₹<input name="c" type="number" step="any"></label>
-  </form><div id="res"></div></div>`;
+  </form></details><div id="res"></div></div>`;
   const f = $('#f');
   Object.entries(saved).forEach(([k, v]) => f.elements[k] && (f.elements[k].value = v));
   const run = () => {
     const v = Object.fromEntries(new FormData(f));
     localStorage.setItem('ssi.screener', JSON.stringify(v));
+    const act = Object.values(v).filter((x) => x !== '').length; $('#fcount').textContent = act ? act + ' on' : '';
     const n = (k) => (v[k] === '' ? null : Number(v[k]));
     const rows = stocks.filter((x) =>
       (!v.st || x.st == v.st) && (n('wk') == null || x.wk <= n('wk')) && (!v.ex || (x.ex || 'NSE') === v.ex) && (!v.ind || x.ind === v.ind) && (!v.subi || x.subi === v.subi) && (n('sc') == null || (x.sc ?? -1) >= n('sc')) && (n('rt') == null || (x.rt ?? 0) >= n('rt')) &&
