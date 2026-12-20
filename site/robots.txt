@@ -1,0 +1,3 @@
+# Private site: no crawling, indexing or AI training.
+User-agent: *
+Disallow: /

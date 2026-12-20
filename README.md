@@ -99,3 +99,22 @@ Every push to `main` redeploys.
 The same workflow also sends the email alerts, if they are set up.
 
 *For personal research only. Not investment advice.*
+
+## Access and security
+
+- **Password screen.** Every visitor must enter the site password once; a signed,
+  HttpOnly cookie then remembers that browser for a year. The password is the
+  `SITE_PASSWORD` environment variable in the Vercel project (Production and
+  Preview), never in the code. Changing it signs everyone out; it takes effect
+  on the next deployment. "Sign out" is in the footer.
+- **Bots.** `middleware.js` runs before every request and refuses AI crawlers,
+  search bots, scrapers and command-line tools. `robots.txt`, a robots meta tag
+  and an `X-Robots-Tag` header ask every crawler to stay away.
+- **Code and data.** `app.js`, `style.css`, `vendor/` and `data/` are served only
+  to the site's own pages: opening their URLs directly returns 404. The build
+  obfuscates `app.js`. The Python pipeline is never deployed.
+- **Headers.** Strict Content-Security-Policy, no framing, no MIME sniffing,
+  HSTS, same-origin referrer and resource policies.
+
+These raise the bar a lot, but anything a browser shows can, in the end, be read
+by a determined person who has the password.
