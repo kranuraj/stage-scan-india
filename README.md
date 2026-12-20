@@ -132,11 +132,9 @@ by a determined person who has the password.
 - Stocks with fewer than 35 weeks of prices (recent IPOs) are listed in the
   **New listings** scan with their chart, but get no stage until a 30-week MA
   exists; they are kept out of breadth, sector and scan statistics.
-- **Vercel Cron** calls `api/refresh.js` every weekday at 18:47 IST, which
-  pings the deploy hook stored in the `DEPLOY_HOOK_URL` environment variable
-  (`CRON_SECRET` authenticates the call).
-- `.github/workflows/update.yml` does the same from GitHub Actions (and sends
-  email alerts) when Actions is available:
+- `.github/workflows/update.yml` (GitHub Actions) rebuilds the site every
+  weekday at 18:47 IST. `api/refresh.js` can do the same from Vercel Cron if
+  a `crons` entry and a `DEPLOY_HOOK_URL` are added; it is switched off now:
   through `VERCEL_DEPLOY_HOOK` if that secret exists, otherwise by committing
   `data/last_refresh.txt` to `main`.
 
