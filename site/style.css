@@ -264,3 +264,4 @@ td.num,th{font-variant-numeric:tabular-nums}
 .scw{display:inline-flex;align-items:center;justify-content:flex-start;width:64px;vertical-align:middle}
 .scw .badge{width:34px;min-width:34px;box-sizing:border-box;text-align:center;justify-content:center;padding-left:0;padding-right:0;flex:none}
 .scw .dl{flex:none;width:26px;min-width:26px;padding-left:4px;box-sizing:border-box}
+.foot a{color:inherit;text-decoration:underline}
