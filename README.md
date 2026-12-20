@@ -102,11 +102,16 @@ The same workflow also sends the email alerts, if they are set up.
 
 ## Access and security
 
-- **Password screen.** Every visitor must enter the site password once; a signed,
-  HttpOnly cookie then remembers that browser for a year. The password is the
-  `SITE_PASSWORD` environment variable in the Vercel project (Production and
-  Preview), never in the code. Changing it signs everyone out; it takes effect
-  on the next deployment. "Sign out" is in the footer.
+- **Password screen.** Visitors see a blurred preview of the site, tick a short
+  "learning only, not advice, no personal data" box and enter a password once;
+  a signed HttpOnly cookie then remembers that browser for a year. Two passwords,
+  both Vercel environment variables (never in the code):
+  - `SITE_PASSWORD`: shared with users. Their watchlists and settings stay in
+    their own browser.
+  - `ADMIN_PASSWORD`: owner only. Watchlists and settings sync to a private
+    Vercel Blob store (`api/sync.js`) and follow the owner to every device.
+  Changing a password signs out whoever used it and takes effect on the next
+  deployment. "Sign out" is in the footer.
 - **Bots.** `middleware.js` runs before every request and refuses AI crawlers,
   search bots, scrapers and command-line tools. `robots.txt`, a robots meta tag
   and an `X-Robots-Tag` header ask every crawler to stay away.

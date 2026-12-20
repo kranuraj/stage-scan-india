@@ -1,5 +1,6 @@
-__pycache__/
-.venv/
-data/raw/
-site/data/
 *.pyc
+.venv/
+__pycache__/
+data/raw/
+node_modules
+site/data/

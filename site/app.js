@@ -531,6 +531,7 @@ async function route() {
 (async function init() {
   window.addEventListener('hashchange', route);
   route();
+  ownerSync();
   try {
     const [meta, stocks, changes] = await Promise.all([load('meta.json'), load('stocks.json'), load('changes.json')]);
     $('#asof').textContent = `week ending ${meta.asof} · ${meta.count} stocks`;
@@ -642,4 +643,45 @@ function initSearch(stocks) {
   document.addEventListener('keydown', (e) => {
     if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) { e.preventDefault(); q.focus(); q.select(); }
   });
+}
+
+/* ---------- owner sync ----------
+   Signed in with the owner password, every saved setting (watchlists, chart
+   options, theme, recent searches) is copied to private cloud storage and
+   restored on the owner's other devices. Everyone else keeps it in this browser. */
+function ownerSync() {
+  if (!/(?:^|;\s*)ssi_role=admin/.test(document.cookie)) return;
+  const META = 'ssi.__sync', DIRTY = 'ssi.__dirty';
+  const ls = window.localStorage, raw = Storage.prototype.setItem, rawDel = Storage.prototype.removeItem;
+  const mine = (k) => k.startsWith('ssi.') && !k.startsWith('ssi.__');
+  const snapshot = () => { const o = {}; for (let i = 0; i < ls.length; i++) { const k = ls.key(i); if (mine(k)) o[k] = ls.getItem(k); } return o; };
+  const status = (t) => { const e = document.getElementById('syncst'); if (e) e.textContent = t; };
+  let timer = null, busy = false;
+  async function push() {
+    if (busy) { clearTimeout(timer); timer = setTimeout(push, 1000); return; }
+    busy = true; status('Owner · saving…');
+    try {
+      const r = await fetch('api/sync', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: snapshot() }) });
+      if (!r.ok) throw new Error(r.status);
+      const j = await r.json(); raw.call(ls, META, String(j.t)); rawDel.call(ls, DIRTY); status('Owner · synced');
+    } catch { status('Owner · not synced, will retry'); clearTimeout(timer); timer = setTimeout(push, 15000); }
+    busy = false;
+  }
+  const schedule = () => { raw.call(ls, DIRTY, '1'); clearTimeout(timer); timer = setTimeout(push, 1200); };
+  Storage.prototype.setItem = function (k, v) { const was = this.getItem(k); raw.call(this, k, v); if (this === ls && mine(k) && was !== String(v)) schedule(); };
+  Storage.prototype.removeItem = function (k) { const had = this.getItem(k) != null; rawDel.call(this, k); if (this === ls && mine(k) && had) schedule(); };
+  const foot = document.querySelector('.foot'); if (foot) foot.insertAdjacentHTML('beforeend', ' · <span id="syncst">Owner · syncing…</span>');
+  (async () => {
+    try {
+      const r = await fetch('api/sync', { cache: 'no-store' }); if (!r.ok) throw new Error(r.status);
+      const j = await r.json(); const last = Number(ls.getItem(META) || 0);
+      if (j.t > last && !ls.getItem(DIRTY)) {
+        Object.keys(snapshot()).forEach((k) => { if (!(k in j.data)) rawDel.call(ls, k); });
+        Object.entries(j.data || {}).forEach(([k, v]) => { if (mine(k)) raw.call(ls, k, v); });
+        raw.call(ls, META, String(j.t));
+        location.reload(); // settings are read at start-up
+      } else if (ls.getItem(DIRTY) || !j.t) push();
+      else status('Owner · synced');
+    } catch { status('Owner · offline'); }
+  })();
 }

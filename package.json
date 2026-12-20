@@ -1,0 +1,8 @@
+{
+  "name": "stage-scan-india",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@vercel/blob": "^3.0.0"
+  }
+}
