@@ -425,3 +425,19 @@ h1.sth .ex.big{vertical-align:0;line-height:1.5}
 .fbox[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
 #fcount{font-size:11px;font-weight:600;color:#fff;background:var(--accent-bg);border-radius:999px;padding:2px 7px}
 #fcount:empty{display:none}
+/* help page */
+.reps{display:flex;gap:8px;flex-wrap:wrap}
+.help{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:14px;align-items:start}
+.help .card{line-height:1.55}
+.help p{margin:0 0 10px}
+.help h3{font-size:14px;margin:14px 0 6px;color:var(--muted2)}
+.help ul,.help ol{margin:0;padding-left:20px}
+.help li{margin:4px 0}
+.help a{color:var(--accent)}
+.help ol.cols{columns:2 240px;column-gap:28px}
+.help .htbl td{white-space:normal;vertical-align:top;padding:9px 8px;position:static;background:none}
+.help .htbl td:first-child{white-space:nowrap;width:1%}
+.help .zones{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 8px}
+.help .zones span{font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:999px}
+.help .note{grid-column:1/-1;background:color-mix(in srgb,var(--s3) 12%,var(--card))}
+@media (max-width:760px){.help{gap:8px}.help ol.cols{columns:1}}

@@ -146,7 +146,7 @@ async function viewMarket() {
   const m = b.market, L = b.t.length - 1;
   const s = (k) => b[k][L] ?? 0;
   app.innerHTML = `
-  <div class="row titlerow"><div><h1>Market overview</h1><p class="sub">Stage of the Indian market from breadth across every NSE stock.</p></div><div class="spacer"></div><a class="btn rep" href="#/report">Weekly report →</a></div>
+  <div class="row titlerow"><div><h1>Market overview</h1><p class="sub">Stage of the Indian market from breadth across every NSE stock.</p></div><div class="spacer"></div><div class="reps"><a class="btn rep" href="#/help">How it works</a><a class="btn rep" href="#/report">Weekly report →</a></div></div>
   <div class="grid g4">
     <div class="card kpi"><div class="l">Market stage</div><div class="verdict" style="margin-top:8px">${esc(m.verdict)}</div><div class="d muted">Nifty 500: ${badge(m.bench_stage)} ${STAGE[m.bench_stage]}</div></div>
     <div class="card kpi"><div class="l">Above 30-week MA</div><div class="v">${fmt(m.pct_above, 1)}%</div><div class="d">${num(m.pct_above_4w_change, 1)} pts in 4 weeks</div></div>
@@ -476,6 +476,80 @@ async function viewStock(sym) {
   [pc, rc, scc].forEach((a) => a.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (lock || !r) return; lock = true; [pc, rc, scc].forEach((b) => b !== a && b.timeScale().setVisibleLogicalRange(r)); lock = false; }));
 }
 
+function viewHelp() {
+  const st = (k, n, how) => `<tr><td class="l">${badge(k)} <b>${n}</b></td><td class="l wrap">${how}</td></tr>`;
+  const pt = (t) => `<li>${t}</li>`;
+  app.innerHTML = `<h1>How it works</h1><p class="sub">The ideas behind the stages, scores and charts on this site.</p>
+  <div class="help">
+  <div class="card"><h2>The idea</h2>
+    <p>The site follows <b>Stage Analysis</b>, the method Stan Weinstein described in <i>Secrets for Profiting in Bull and Bear Markets</i>. Every stock moves through a repeating cycle of four stages: a base, an advance, a top and a decline, then a new base. The aim is to know which stage a stock is in right now.</p>
+    <p>Everything is read from the <b>weekly chart</b> and its <b>30-week moving average</b> (30W MA). Weekly bars filter out day-to-day noise; the 30W MA shows the underlying trend.</p></div>
+
+  <div class="card"><h2>The four stages</h2><div class="tbl"><table class="htbl"><tbody>
+    ${st(1, 'Basing', 'The 30W MA flattens after a decline. Price moves sideways around it, often for months, while sellers are absorbed.')}
+    ${st(2, 'Advancing', 'Price is above a rising 30W MA, making higher highs and higher lows. The stage to own stocks in.')}
+    ${st(3, 'Topping', 'After an advance the 30W MA flattens and price swings back and forth across it. Momentum is fading.')}
+    ${st(4, 'Declining', 'Price is below a falling 30W MA, making lower highs and lower lows. The stage to avoid.')}
+  </tbody></table></div>
+  <h3>How the site decides</h3><ul>
+    ${pt('The 30W MA is <b>rising</b> or <b>falling</b> if it moved more than 1% over the last 5 weeks; otherwise it is <b>flat</b>.')}
+    ${pt('Rising MA with price above it is Stage 2; falling MA with price below it is Stage 4. A flat MA is Stage 1 after a decline and Stage 3 after an advance.')}
+    ${pt('A new stage must hold for <b>2 weeks</b> before it counts, which filters out false signals.')}
+  </ul>
+  <h3>Substages</h3><ul>
+    ${pt('<b>2A</b>: the first 6 weeks of Stage 2, the early part of an advance.')}
+    ${pt('<b>2B</b>: a late Stage 2, more than 25% above the 30W MA or over 40 weeks old.')}
+    ${pt('<b>4A</b>: the first 6 weeks of Stage 4. <b>4B</b>: a decline older than 30 weeks.')}
+    ${pt('<b>–</b>: not enough history yet. A stage needs 30 weeks of prices; recent listings are in the <a href="#/scans/new_listings">New listings</a> scan.')}
+  </ul></div>
+
+  <div class="card"><h2>Mansfield Relative Strength (RS)</h2>
+    <p>Shows whether a stock is doing better or worse than the market, measured against the <b>Nifty 500</b>.</p><ul>
+    ${pt('The <b>RS line</b> is the stock price divided by the Nifty 500.')}
+    ${pt('Mansfield RS compares the RS line with its own 52-week average: <b>above 0</b> means the stock is beating the market, <b>below 0</b> means it is lagging.')}
+    ${pt('The strongest Stage 2 stocks have RS above zero and rising. The <a href="#/scans/rs_turning">RS turning positive</a> scan lists stocks that just crossed above zero.')}
+  </ul></div>
+
+  <div class="card"><h2>Trend Score (0 to 10)</h2>
+    <p>A single number for how healthy the trend is. One point for each of these that is true this week:</p>
+    <ol class="cols">
+      ${['Price is above the 30W MA', 'The 30W MA is rising', 'Price is above the 10-week MA', 'The 10-week MA is above the 30W MA', 'Mansfield RS is above zero', 'Mansfield RS is higher than 4 weeks ago', 'The RS line is above its 13-week average', 'Price is within 25% of its 52-week high', 'More volume on up weeks than down weeks (last 10 weeks)', 'The lowest low of the last 13 weeks is higher than the 13 weeks before'].map(pt).join('')}
+    </ol>
+    <div class="zones"><span class="badge b2">7 to 10: strong</span><span class="badge b3">4 to 6: mixed</span><span class="badge b4">0 to 3: weak</span></div>
+    <p class="muted">The small +1 or −2 next to a score is the change from last week. On the stock chart the Trend Score line turns green at 7+ and red at 3 or less.</p></div>
+
+  <div class="card"><h2>Rating, Sector and Sub-industry</h2><ul>
+    ${pt('<b>Rating (1 to 99)</b>: ranks every stock by price performance over the last 12 months, with the latest quarter weighted most (40% last 13 weeks, 20% each for 26, 39 and 52 weeks). 90 means it beat 90% of stocks.')}
+    ${pt('<b>Sector %</b> and <b>Sub-industry %</b>: the average Rating of the stock’s group, ranked against all other groups. Weinstein’s point: strong stocks in strong groups do best.')}
+  </ul></div>
+
+  <div class="card"><h2>Reading the chart</h2><ul>
+    ${pt('<b>Blue line</b>: 30-week MA. <b>Dotted line</b>: 10-week MA (short-term trend). <b>40W MA</b> (button): a slower long-term line, not used for stages.')}
+    ${pt('<b>Background colours</b>: the stage of each week. <b>Candle colours</b>: the same stage colours (B/W switches them off).')}
+    ${pt('<b>R</b> and <b>S</b>: resistance and support, the highest high and lowest low of the last 26 weeks. A close above R from a Stage 1 base is the classic breakout.')}
+    ${pt('<b>▲ / ▼</b>: weeks with at least twice the 10-week average volume, on up or down weeks.')}
+    ${pt('<b>Volume ×</b>: this week’s volume as a multiple of the 10-week average. Breakouts on 2× or more are more convincing.')}
+  </ul></div>
+
+  <div class="card"><h2>Market breadth</h2><ul>
+    ${pt('<b>% above 30-week MA</b>: share of NSE stocks above their own 30W MA. Above 50% is a healthy market; below 30% is weak.')}
+    ${pt('<b>Stage distribution</b>: how many stocks are in each stage. A market led by Stage 2 stocks is rising; one dominated by Stage 4 is falling.')}
+    ${pt('<b>52-week highs vs lows</b>: more new highs than new lows is a sign of strength.')}
+    ${pt('<b>Market stage</b>: the stage of the Nifty 500 itself, read together with breadth.')}
+  </ul></div>
+
+  <div class="card"><h2>Weinstein's main rules, in short</h2><ol>
+    ${pt('Buy only in Stage 2, ideally on a breakout from a Stage 1 base with strong volume.')}
+    ${pt('Never hold a Stage 4 stock, and never buy one because it looks cheap.')}
+    ${pt('Favour stocks with positive, rising relative strength.')}
+    ${pt('Favour stocks in strong sectors.')}
+    ${pt('Respect the market’s own stage: in a Stage 4 market even good stocks tend to fall.')}
+  </ol></div>
+
+  <div class="card note"><b>For learning only.</b> Nothing on this site is investment advice or a recommendation to buy or sell. Data comes from NSE, BSE and Yahoo Finance and may contain errors or delays.</div>
+  </div>`;
+}
+
 async function viewWatchlist() {
   const [stocks, changes] = await Promise.all([load('stocks.json'), load('changes.json')]);
   const by = Object.fromEntries(stocks.map((x) => [x.s, x]));
@@ -524,7 +598,7 @@ async function route() {
   document.querySelectorAll('nav a').forEach((n) => n.classList.toggle('on', n.getAttribute('href') === `#/${page}` || (['sector', 'subind'].includes(page) && n.getAttribute('href') === '#/sectors')));
   try {
     await ({ '': viewMarket, sectors: () => viewSectors(a), sector: () => viewSector(a), subind: () => viewSector(a, true), scans: () => viewScans(a), screener: viewScreener,
-      stock: () => viewStock(a), watchlist: viewWatchlist, report: viewReport }[page] || viewMarket)();
+      stock: () => viewStock(a), watchlist: viewWatchlist, report: viewReport, help: viewHelp }[page] || viewMarket)();
   } catch (e) {
     console.error(e);
     app.innerHTML = `<p class="pad">Could not load data (${esc(e.message)}). Run <code>python pipeline/build.py</code> first.</p>`;
@@ -547,7 +621,7 @@ async function route() {
 })();
 
 /* ---------- search ---------- */
-const PAGES = [['Market overview', '#/', 'Breadth, indices, stage distribution'], ['Sectors', '#/sectors', 'Sector stage ranking'], ['Sub-industries', '#/sectors/sub', 'Sub-industry stage ranking'], ['Scans', '#/scans', 'Breakouts, RS leaders and more'], ['Screener', '#/screener', 'Filter every stock'], ['Watchlist', '#/watchlist', 'Your saved stocks'], ['Weekly report', '#/report', 'This week in stages']];
+const PAGES = [['Market overview', '#/', 'Breadth, indices, stage distribution'], ['Sectors', '#/sectors', 'Sector stage ranking'], ['Sub-industries', '#/sectors/sub', 'Sub-industry stage ranking'], ['Scans', '#/scans', 'Breakouts, RS leaders and more'], ['Screener', '#/screener', 'Filter every stock'], ['Watchlist', '#/watchlist', 'Your saved stocks'], ['Weekly report', '#/report', 'This week in stages'], ['How it works', '#/help', 'Stages, Trend Score, RS and Rating explained']];
 const SCATS = [['all', 'All'], ['stock', 'Stocks'], ['sector', 'Sectors'], ['subi', 'Sub-industries'], ['scan', 'Scans'], ['page', 'Pages']];
 const RECENT_KEY = 'ssi.recent';
 function initSearch(stocks) {
