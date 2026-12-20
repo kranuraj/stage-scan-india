@@ -46,6 +46,8 @@ def stock_row(sym, meta, w) -> dict:
         "n": meta["name"],
         "ind": meta["industry"],
         "subi": meta.get("sub", ""),
+        "ex": meta.get("ex", "NSE"),
+        **({"code": meta["code"]} if meta.get("code") else {}),
         "c": r(last["close"]),
         "chg": r((last["close"] / prev["close"] - 1) * 100),
         "chg4": r((last["close"] / w["close"].iloc[-5] - 1) * 100) if len(w) > 5 else None,
@@ -247,13 +249,13 @@ def main() -> None:
     uni = fetch.universe()
     if a.limit:
         uni = uni.head(a.limit)
-    uni = classify.apply(uni, classify.update(list(uni["symbol"])))
+    uni = classify.apply(uni, classify.update(dict(zip(uni["symbol"], uni["ticker"]))))
     print(f"universe: {len(uni)} stocks, {(uni['industry'] == 'Unclassified').sum()} without a sector")
     meta = uni.set_index("symbol").to_dict("index")
 
     idx_daily = {t: fetch.history(t) for t in fetch.INDICES}
     bench_w = weekly(idx_daily[fetch.BENCHMARK])["close"]
-    dailies = fetch.fetch_all(list(uni["symbol"]))
+    dailies = fetch.fetch_all(dict(zip(uni["symbol"], uni["ticker"])))
     print(f"prices: {len(dailies)} stocks")
 
     asof_date = bench_w.index[-1]
@@ -277,7 +279,8 @@ def main() -> None:
         write(OUT / "stocks" / f"{t.replace('^', '_')}.json", stock_chart(w, d))
 
     rate(rows)
-    b = breadth(weeklies, dailies)
+    nse = {s for s, m in meta.items() if m.get("ex", "NSE") == "NSE"}
+    b = breadth({s: w for s, w in weeklies.items() if s in nse}, {s: d for s, d in dailies.items() if s in nse})
     bench_row = next(x for x in idx_rows if x["s"] == fetch.BENCHMARK)
     mkt = market_stage(b, bench_row)
     sc = scans(rows)

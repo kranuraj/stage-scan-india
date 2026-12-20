@@ -58,12 +58,46 @@ def _get(url: str, tries: int = 4) -> requests.Response:
     raise RuntimeError(f"failed: {url}")
 
 
-def universe() -> pd.DataFrame:
-    """All NSE equities in EQ/BE/BZ series, with industry where NSE publishes one."""
+BSE = "https://www.bseindia.com/download/BhavCopy/Equity"
+# BSE groups that are shares; leaves out debt (F, G), preference (P), ETFs/funds (E, IF)
+BSE_EQUITY_GROUPS = {"A", "B", "T", "X", "XT", "M", "MT", "Z", "MS", "R", "ZP"}
+
+
+def bse_only(nse_isins: set[str]) -> pd.DataFrame:
+    """Shares listed on BSE but not on NSE, from the latest BSE bhavcopy (matched by ISIN)."""
+    hdr = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Referer": "https://www.bseindia.com/"}
+    day = pd.Timestamp.today().normalize()
+    for _ in range(10):  # walk back over weekends and holidays
+        url = f"{BSE}/BhavCopy_BSE_CM_0_0_0_{day:%Y%m%d}_F_0000.CSV"
+        try:
+            r = requests.get(url, headers=hdr, timeout=30)
+            if r.status_code == 200 and r.text.startswith("TradDt"):
+                b = pd.read_csv(io.StringIO(r.text))
+                b = b[b["SctySrs"].isin(BSE_EQUITY_GROUPS) & b["ISIN"].str.startswith("INE") & ~b["ISIN"].isin(nse_isins)]
+                print(f"BSE bhavcopy {day:%Y-%m-%d}: {len(b)} BSE-only shares")
+                return pd.DataFrame({"symbol": b["TckrSymb"].str.strip(), "name": b["FinInstrmNm"].str.strip(),
+                                     "code": b["FinInstrmId"].astype(str), "ex": "BSE",
+                                     "ticker": b["TckrSymb"].str.strip() + ".BO"})
+        except requests.RequestException as e:
+            print("BSE bhavcopy failed", day.date(), e)
+        day -= pd.Timedelta(days=1)
+    print("BSE bhavcopy not available; continuing with NSE only")
+    return pd.DataFrame(columns=["symbol", "name", "code", "ex", "ticker"])
+
+
+def universe(include_bse: bool = True) -> pd.DataFrame:
+    """All NSE equities in EQ/BE/BZ series, plus BSE-only shares, with NSE sector where published."""
     eq = pd.read_csv(io.StringIO(_get(f"{NSE}/content/equities/EQUITY_L.csv").text))
     eq.columns = [c.strip() for c in eq.columns]
     eq = eq[eq["SERIES"].str.strip().isin(["EQ", "BE", "BZ"])]
-    df = pd.DataFrame({"symbol": eq["SYMBOL"].str.strip(), "name": eq["NAME OF COMPANY"].str.strip()})
+    df = pd.DataFrame({"symbol": eq["SYMBOL"].str.strip(), "name": eq["NAME OF COMPANY"].str.strip(),
+                       "code": "", "ex": "NSE", "ticker": eq["SYMBOL"].str.strip() + ".NS"})
+    if include_bse:
+        all_isins = set(pd.read_csv(io.StringIO(_get(f"{NSE}/content/equities/EQUITY_L.csv").text))
+                        .rename(columns=lambda c: c.strip())["ISIN NUMBER"].str.strip())
+        bse = bse_only(all_isins)
+        bse = bse[~bse["symbol"].isin(set(df["symbol"]))]  # a BSE ticker that clashes with an NSE symbol is skipped
+        df = pd.concat([df, bse], ignore_index=True)
 
     sectors: dict[str, str] = {}
     for f in SECTOR_LISTS:
@@ -125,15 +159,15 @@ def history(ticker: str, years: int = 6) -> pd.DataFrame | None:
     return df
 
 
-def fetch_all(symbols: list[str], workers: int = 8) -> dict[str, pd.DataFrame]:
+def fetch_all(tickers: dict[str, str], workers: int = 8) -> dict[str, pd.DataFrame]:
+    """symbol -> Yahoo ticker (SYMBOL.NS or SYMBOL.BO); returns symbol -> daily prices."""
     out: dict[str, pd.DataFrame] = {}
-    tickers = [f"{s}.NS" for s in symbols]
     with ThreadPoolExecutor(workers) as ex:
-        futs = {ex.submit(history, t): t for t in tickers}
+        futs = {ex.submit(history, t): sym for sym, t in tickers.items()}
         for i, f in enumerate(as_completed(futs), 1):
             df = f.result()
             if df is not None and len(df) > 60:
-                out[futs[f][:-3]] = df
+                out[futs[f]] = df
             if i % 200 == 0:
                 print(f"  fetched {i}/{len(tickers)}")
     return out

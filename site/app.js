@@ -22,7 +22,12 @@ const num = (x, d = 2) => (x == null ? '–' : `<span class="${x >= 0 ? 'pos' : 
 const badge = (st, sub) => `<span class="badge b${st}" title="${STAGE[st]}">${sub ?? st}</span>`;
 const scoreCls = (v) => (v == null ? 'b0' : v >= 7 ? 'b2' : v >= 4 ? 'b3' : 'b4');
 const scoreChip = (v) => `<span class="badge ${scoreCls(v)}">${v ?? '–'}</span>`;
-const delta = (v, p) => (v == null || p == null || v === p ? '' : ` <small class="${v > p ? 'pos' : 'neg'}">${v > p ? '+' : ''}${v - p}</small>`);
+const delta = (v, p) => `<small class="dl ${v > p ? 'pos' : 'neg'}">${v == null || p == null || v === p ? '' : (v > p ? '+' : '') + (v - p)}</small>`;
+// volume vs 10-week average, coloured: 2x+ strong, 1.5x+ raised, under 0.7x quiet
+const volChip = (v) => (v == null ? '–' : `<span class="vol ${v >= 2 ? 'vhi' : v >= 1.5 ? 'vmid' : v < 0.7 ? 'vlo' : ''}">${fmt(v, 1)}×</span>`);
+// TradingView chart link for a symbol or index
+const TV_IDX = { '^NSEI': 'NSE:NIFTY', '^CRSLDX': 'NSE:CNX500', '^NSEBANK': 'NSE:BANKNIFTY', '^CNXIT': 'NSE:CNXIT', '^CNXAUTO': 'NSE:CNXAUTO', '^CNXPHARMA': 'NSE:CNXPHARMA', '^CNXFMCG': 'NSE:CNXFMCG', '^CNXMETAL': 'NSE:CNXMETAL', '^CNXREALTY': 'NSE:CNXREALTY', '^CNXENERGY': 'NSE:CNXENERGY', '^CNXMEDIA': 'NSE:CNXMEDIA', '^CNXPSUBANK': 'NSE:CNXPSUBANK', '^CNXINFRA': 'NSE:CNXINFRA' };
+const tvUrl = (x) => `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(TV_IDX[x.s] || (x.ex === 'BSE' ? `BSE:${x.s.replace(/[&-]/g, '_')}` : `NSE:${x.s.replace(/[&-]/g, '_')}`))}`;
 const band = (v) => (v == null ? ['–', 'b0'] : v >= 60 ? ['STRONG', 'b2'] : v >= 40 ? ['NEUTRAL', 'b1'] : ['WEAK', 'b4']);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const link = (s) => `#/stock/${encodeURIComponent(s)}`;
@@ -60,9 +65,19 @@ const series = (t, v) => t.map((time, i) => ({ time, value: v[i] })).filter((p) 
 // columns hidden on phones to keep tables readable; all show on wider screens
 const HIDE_M = new Set(['n', 'ind', 'subi', 'sector', 'wk', 'rt', 'chg4', 'chg52', 'vr', 'off_hi', 'to', 'pct_above', 'pct_s4', 'top']);
 const isPhone = () => matchMedia('(max-width: 760px)').matches;
+const pref = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v === '1'; } catch { return d; } };
+const setPref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch {} };
+let mono = pref('ssi.mono', false);
+const candleStyle = () => (mono
+  ? { upColor: 'rgba(0,0,0,0)', downColor: C.text, borderVisible: true, borderUpColor: C.text, borderDownColor: C.text, wickUpColor: C.text, wickDownColor: C.text }
+  : { upColor: C.s2, downColor: C.s4, borderVisible: false, wickUpColor: C.s2, wickDownColor: C.s4 });
+const volColor = (up) => (mono ? rgba(C.muted, up ? 0.45 : 0.75) : rgba(up ? C.s2 : C.s4, 0.4));
+const TEXT_COLS = new Set(['s', 'n', 'ind', 'subi', 'sector']);
 function table(rows, cols, { sort = cols[1]?.k, desc = true, limit = 500 } = {}) {
   const id = 't' + Math.random().toString(36).slice(2, 8);
+  const sortable = cols.filter((c, i) => c.label && cols.findIndex((d) => d.k === c.k) === i);
   const render = () => {
+    const sel = $('#' + id + 's'); if (sel) { sel.value = sort; $('#' + id + 'd').textContent = desc ? '↓' : '↑'; }
     const sorted = [...rows].sort((a, b) => {
       const x = a[sort], y = b[sort];
       if (x == null) return 1; if (y == null) return -1;
@@ -76,24 +91,31 @@ function table(rows, cols, { sort = cols[1]?.k, desc = true, limit = 500 } = {})
     const el = $('#' + id); if (!el) return;
     el.addEventListener('click', (e) => {
       const th = e.target.closest('th');
-      if (th) { const k = th.dataset.k; desc = k === sort ? !desc : true; sort = k; render(); return; }
+      if (th) { const k = th.dataset.k; desc = k === sort ? !desc : !TEXT_COLS.has(k); sort = k; render(); return; }
       const tr = e.target.closest('tr[data-s]');
       const kind = tr && tr.closest('[data-kind]')?.dataset.kind;
       if (tr) location.hash = kind ? `#/${kind === 'sub' ? 'subind' : 'sector'}/${encodeURIComponent(tr.dataset.s)}` : link(tr.dataset.s);
     });
+    const sel = $('#' + id + 's');
+    if (sel) {
+      sel.onchange = () => { sort = sel.value; desc = !TEXT_COLS.has(sort); render(); };
+      $('#' + id + 'd').onclick = () => { desc = !desc; render(); };
+    }
     render();
   });
-  return `<div class="tbl" id="${id}"></div>`;
+  const bar = rows.length > 1 ? `<div class="tsort"><label for="${id}s">Sort by</label><select id="${id}s">${sortable.map((c) => `<option value="${c.k}">${c.label}</option>`).join('')}</select>
+    <button class="btn" id="${id}d" aria-label="Reverse sort order">↓</button></div>` : '';
+  return `${bar}<div class="tbl" id="${id}"></div>`;
 }
 
 const STOCK_COLS = [
-  { k: 's', label: 'Symbol', cls: 'l', fmt: (v, r) => `<b>${esc(v)}</b>${wl.has(v) ? ' ★' : ''}` },
+  { k: 's', label: 'Symbol', cls: 'l', fmt: (v, r) => `<b>${esc(v)}</b>${r.ex === 'BSE' ? ' <span class="ex">BSE</span>' : ''}${wl.has(v) ? ' ★' : ''}` },
   { k: 'n', label: 'Name', cls: 'l muted', fmt: (v) => esc((v || '').slice(0, 28)) },
   { k: 'ind', label: 'Sector', cls: 'l muted', fmt: (v) => esc(v || '') },
   { k: 'subi', label: 'Sub-industry', cls: 'l muted', fmt: (v) => esc((v || '').slice(0, 30)) },
-  { k: 'st', label: 'Stage', cls: '', fmt: (v, r) => badge(v, r.sub) },
+  { k: 'st', label: 'Stage', cls: 'c', fmt: (v, r) => badge(v, r.sub) },
   { k: 'wk', label: 'Wks', fmt: (v) => v },
-  { k: 'sc', label: 'Score', fmt: (v, r) => scoreChip(v) + delta(v, r.sc_prev) },
+  { k: 'sc', label: 'Score', cls: 'c sc', fmt: (v, r) => scoreChip(v) + delta(v, r.sc_prev) },
   { k: 'rt', label: 'Rating', fmt: (v) => fmt(v, 0) },
   { k: 'c', label: 'Close', fmt: (v) => fmt(v) },
   { k: 'chg', label: '1W', fmt: pct },
@@ -101,7 +123,7 @@ const STOCK_COLS = [
   { k: 'chg52', label: '52W', fmt: pct },
   { k: 'dma', label: 'vs 30W MA', fmt: pct },
   { k: 'mrs', label: 'Mansfield RS', fmt: (v) => num(v, 1) },
-  { k: 'vr', label: 'Vol ×', fmt: (v) => fmt(v, 1) },
+  { k: 'vr', label: 'Vol ×', fmt: volChip },
   { k: 'off_hi', label: 'Off 52W hi', fmt: pct },
   { k: 'to', label: '₹ Cr/wk', fmt: (v) => fmt(v, 1) },
 ];
@@ -165,7 +187,7 @@ async function viewSectors(mode) {
     { k: 'ind', label: sub ? 'Sub-industry' : 'Sector', cls: 'l', fmt: (v) => `<b>${esc(v)}</b>` },
     ...(sub ? [{ k: 'sector', label: 'Sector', cls: 'l muted', fmt: (v) => esc(v || '') }] : []),
     { k: 'n', label: 'Stocks', fmt: (v) => v },
-    { k: 'st', label: 'Stage', cls: '', fmt: (v) => badge(v) },
+    { k: 'st', label: 'Stage', cls: 'c', fmt: (v) => badge(v) },
     { k: 'wk', label: 'Wks', fmt: (v) => v },
     { k: 'mrs', label: 'Mansfield RS', fmt: (v) => num(v, 1) },
     { k: 'chg4', label: '4W', fmt: pct },
@@ -200,6 +222,7 @@ function results(rows, opts) {
   setTimeout(() => {
     const el = $('#' + id); if (!el) return;
     el.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { resultView = b.dataset.v; localStorage.setItem('ssi.view', resultView); route(); }));
+    const mb = el.querySelector('[data-mono]'); if (mb) mb.onclick = () => { mono = !mono; setPref('ssi.mono', mono); route(); };
     el.querySelector('[data-csv]').onclick = () => {
       const keys = ['s', 'n', 'ind', 'sub', 'wk', 'sc', 'rt', 'c', 'chg', 'chg4', 'chg52', 'dma', 'mrs', 'vr', 'off_hi', 'to'];
       const csv = [keys.join(','), ...rows.map((r) => keys.map((k) => JSON.stringify(r[k] ?? '')).join(','))].join('\n');
@@ -207,9 +230,9 @@ function results(rows, opts) {
     };
     if (resultView === 'charts') gridCharts(el, rows.slice(0, 60));
   });
-  return `<div id="${id}"><div class="row" style="margin-bottom:10px"><span class="muted">${rows.length} stocks</span><div class="spacer"></div>
+  return `<div id="${id}"><div class="row rbar" style="margin-bottom:10px"><span class="muted">${rows.length} stocks</span><div class="spacer"></div>
     <button class="btn ${resultView === 'table' ? 'on' : ''}" data-v="table">▤ Table</button><button class="btn ${resultView === 'charts' ? 'on' : ''}" data-v="charts">▦ Charts</button>
-    <button class="btn" data-csv>⤓ CSV</button></div>
+    ${resultView === 'charts' ? `<button class="btn ${mono ? 'on' : ''}" data-mono>B/W</button>` : ''}<button class="btn" data-csv aria-label="Download CSV">⤓<span> CSV</span></button></div>
     ${resultView === 'table' ? table(rows, STOCK_COLS, opts) : `<div class="cgrid">${rows.slice(0, 60).map((r) => `<a class="card mini" href="${link(r.s)}" data-s="${esc(r.s)}">
       <div class="row"><b>${esc(r.s)}</b><span class="muted" style="font-size:12px">${esc((r.n || '').slice(0, 26))}</span><div class="spacer"></div>${badge(r.st, r.sub)}</div>
       <div class="muted" style="font-size:12px">₹${fmt(r.c)} ${pct(r.chg)} · Score ${scoreChip(r.sc)} · RS ${num(r.mrs, 1)}</div><div class="mchart"></div></a>`).join('')}</div>
@@ -221,13 +244,13 @@ async function gridCharts(el, rows) {
     const s = e.target.dataset.s, d = await load(`stocks/${file(s)}.json`).catch(() => null); if (!d) return;
     const n = 60, t = d.t.slice(-n);
     const c = mkChart(e.target.querySelector('.mchart'), { handleScroll: false, handleScale: false, timeScale: { borderColor: C.line }, rightPriceScale: { borderColor: C.line } });
-    c.addCandlestickSeries({ upColor: C.s2, downColor: C.s4, borderVisible: false, wickUpColor: C.s2, wickDownColor: C.s4, priceLineVisible: false })
+    c.addCandlestickSeries({ ...candleStyle(), priceLineVisible: false })
       .setData(t.map((time, i) => { const j = d.t.length - n + i; return { time, open: d.o[j], high: d.h[j], low: d.l[j], close: d.c[j] }; }));
     c.addLineSeries({ color: C.accent, lineWidth: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(t, d.ma.slice(-n)));
     c.addLineSeries({ color: C.muted, lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(t, d.ma10.slice(-n)));
-    const v = c.addHistogramSeries({ priceScaleId: 'v', priceLineVisible: false, lastValueVisible: false, color: rgba(C.muted, 0.3) });
+    const v = c.addHistogramSeries({ priceScaleId: 'v', priceLineVisible: false, lastValueVisible: false });
     c.priceScale('v').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
-    v.setData(series(t, d.v.slice(-n)));
+    v.setData(t.map((time, i) => { const j = d.t.length - n + i; return { time, value: d.v[j], color: volColor(d.c[j] >= d.o[j]) }; }));
     c.timeScale().fitContent();
   }), { rootMargin: '200px' });
   el.querySelectorAll('.mini').forEach((m) => io.observe(m));
@@ -248,11 +271,16 @@ const SCANS = {
 async function viewScans(which = 'breakouts') {
   const [sc, stocks] = await Promise.all([load('scans.json'), load('stocks.json')]);
   const by = Object.fromEntries(stocks.map((x) => [x.s, x]));
-  const rows = (sc[which] || []).map((s) => by[s]).filter(Boolean);
-  app.innerHTML = `<h1>Scans</h1><p class="sub">Liquid NSE stocks only: price ≥ ₹5 and ≥ ₹1 crore average weekly turnover.</p>
+  let minSc = 0; try { minSc = Number(localStorage.getItem('ssi.minsc')) || 0; } catch {}
+  const all = (sc[which] || []).map((s) => by[s]).filter(Boolean);
+  const rows = all.filter((x) => (x.sc ?? -1) >= minSc);
+  app.innerHTML = `<h1>Scans</h1><p class="sub">Liquid NSE and BSE stocks only: price ≥ ₹5 and ≥ ₹1 crore average weekly turnover.</p>
   <div class="tabs">${Object.entries(SCANS).map(([k, [n]]) => `<button class="${k === which ? 'on' : ''}" data-k="${k}">${n} <span class="muted">${sc[k]?.length ?? 0}</span></button>`).join('')}</div>
-  <div class="card"><h2>${SCANS[which][0]}</h2><p class="muted" style="margin-top:-6px">${SCANS[which][1]}</p>${results(rows, { sort: which.includes('break') || which === 'volume_spikes' ? 'vr' : 'mrs', desc: which !== 'rs_laggards' })}</div>`;
+  <div class="card"><h2>${SCANS[which][0]}</h2><p class="muted" style="margin-top:-6px">${SCANS[which][1]}</p>
+  <div class="row minsc"><span class="muted">Min Trend Score</span><div class="seg">${[0, 5, 6, 7, 8, 9, 10].map((v) => `<button class="${v === minSc ? 'on' : ''}" data-ms="${v}">${v ? v + (v < 10 ? '+' : '') : 'Any'}</button>`).join('')}</div>
+  ${minSc ? `<span class="muted">${rows.length} of ${all.length}</span>` : ''}</div>${results(rows, { sort: which.includes('break') || which === 'volume_spikes' ? 'vr' : 'mrs', desc: which !== 'rs_laggards' })}</div>`;
   app.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => (location.hash = `#/scans/${b.dataset.k}`)));
+  app.querySelectorAll('[data-ms]').forEach((b) => (b.onclick = () => { try { localStorage.setItem('ssi.minsc', b.dataset.ms); } catch {} route(); }));
 }
 
 async function viewScreener() {
@@ -260,10 +288,11 @@ async function viewScreener() {
   const inds = [...new Set(stocks.map((x) => x.ind))].sort();
   const subs = [...new Set(stocks.map((x) => x.subi).filter(Boolean))].sort();
   const saved = JSON.parse(localStorage.getItem('ssi.screener') || '{}');
-  app.innerHTML = `<h1>Screener</h1><p class="sub">Filter every NSE stock by stage, relative strength, trend and liquidity.</p>
+  app.innerHTML = `<h1>Screener</h1><p class="sub">Filter every NSE and BSE stock by stage, relative strength, trend and liquidity.</p>
   <div class="card"><form class="filters" id="f">
     <label>Stage<select name="st"><option value="">Any</option>${[1, 2, 3, 4].map((k) => `<option value="${k}">${k} – ${STAGE[k]}</option>`).join('')}</select></label>
     <label>Max weeks in stage<input name="wk" type="number" min="1"></label>
+    <label>Exchange<select name="ex"><option value="">NSE + BSE</option><option value="NSE">NSE</option><option value="BSE">BSE only</option></select></label>
     <label>Sector<select name="ind"><option value="">Any</option>${inds.map((i) => `<option>${esc(i)}</option>`).join('')}</select></label>
     <label>Sub-industry<select name="subi"><option value="">Any</option>${subs.map((i) => `<option>${esc(i)}</option>`).join('')}</select></label>
     <label>Min Trend Score<input name="sc" type="number" min="0" max="10"></label>
@@ -282,7 +311,7 @@ async function viewScreener() {
     localStorage.setItem('ssi.screener', JSON.stringify(v));
     const n = (k) => (v[k] === '' ? null : Number(v[k]));
     const rows = stocks.filter((x) =>
-      (!v.st || x.st == v.st) && (n('wk') == null || x.wk <= n('wk')) && (!v.ind || x.ind === v.ind) && (!v.subi || x.subi === v.subi) && (n('sc') == null || (x.sc ?? -1) >= n('sc')) && (n('rt') == null || (x.rt ?? 0) >= n('rt')) &&
+      (!v.st || x.st == v.st) && (n('wk') == null || x.wk <= n('wk')) && (!v.ex || (x.ex || 'NSE') === v.ex) && (!v.ind || x.ind === v.ind) && (!v.subi || x.subi === v.subi) && (n('sc') == null || (x.sc ?? -1) >= n('sc')) && (n('rt') == null || (x.rt ?? 0) >= n('rt')) &&
       (n('mrs') == null || (x.mrs ?? -1e9) >= n('mrs')) && (n('dma') == null || (x.dma ?? 1e9) <= n('dma')) &&
       (n('off') == null || (x.off_hi ?? -1e9) >= -n('off')) && (n('vr') == null || (x.vr ?? 0) >= n('vr')) &&
       (n('to') == null || (x.to ?? 0) >= n('to')) && (n('c') == null || (x.c ?? 0) >= n('c')));
@@ -318,8 +347,8 @@ async function viewStock(sym) {
   const [rb, rcl] = band(x.rt), [sb, scl] = band(x.sec);
   const hist = ch.t.map((t, i) => ({ t, mrs: ch.mrs[i], sc: ch.sc[i], sub: ch.sub[i], st: ch.st[i] })).slice(-12).reverse();
   app.innerHTML = `
-  <div class="row"><h1>${esc(sym.replace('^', ''))} <span class="muted" style="font-weight:400;font-size:16px">${esc(x.n)}</span></h1><div class="spacer"></div>
-    ${isIdx ? '' : `<button class="btn star ${wl.has(sym) ? 'on' : ''}" id="wlb" aria-label="${wl.has(sym) ? 'Remove from watchlist' : 'Add to watchlist'}">${wl.has(sym) ? '★' : '☆'}<span> ${wl.has(sym) ? 'In watchlist' : 'Add to watchlist'}</span></button>`}</div>
+  <div class="row"><h1>${esc(sym.replace('^', ''))} <span class="ex big">${isIdx ? 'INDEX' : esc(x.ex || 'NSE')}</span> <span class="muted" style="font-weight:400;font-size:16px">${esc(x.n)}</span></h1><div class="spacer"></div>
+    <a class="btn tv" href="${tvUrl(x)}" target="_blank" rel="noopener">TradingView ↗</a>${isIdx ? '' : `<button class="btn star ${wl.has(sym) ? 'on' : ''}" id="wlb" aria-label="${wl.has(sym) ? 'Remove from watchlist' : 'Add to watchlist'}">${wl.has(sym) ? '★' : '☆'}<span> ${wl.has(sym) ? 'In watchlist' : 'Add to watchlist'}</span></button>`}</div>
   <div class="grid split">
     <div>
       <div class="card"><div class="row"><h2 style="margin:0">Trend Score</h2><div class="spacer"></div>${d ? `<span class="badge ${d > 0 ? 'b2' : 'b4'}">${d > 0 ? 'RISING +' + d : 'FALLING ' + d}</span>` : '<span class="badge b0">UNCHANGED</span>'}</div>
@@ -344,15 +373,17 @@ async function viewStock(sym) {
     <div class="card">
       <div class="row" style="margin-bottom:8px"><span id="ohlc"></span><div class="spacer"></div>
         <button class="btn ${showBg ? 'on' : ''}" id="bgb" title="Shade the chart by stage">Stages</button>
+        <button class="btn ${mono ? 'on' : ''}" id="monob" title="Black and white candles and volume">B/W</button>
         <button class="btn ${showMa40 ? 'on' : ''}" id="ma40b" title="Slower long-term trend line; not used for stages">${chartMode === 'W' ? '40W' : '200D'} MA</button>
         <button class="btn ${chartMode === 'W' ? 'on' : ''}" data-m="W">W</button><button class="btn ${chartMode === 'D' ? 'on' : ''}" data-m="D">D</button></div>
       <div class="chart tall" id="pc"></div>
       ${chartMode === 'W' ? `<div class="muted cap">Mansfield RS vs Nifty 500 (dotted: 10-week average)</div><div class="chart short" id="rc"></div>
       <div class="muted cap">Trend Score</div><div class="chart short" id="scc"></div>` : ''}
-      <div class="legend">${chartMode === 'W' ? `<span><i style="background:${C.accent}"></i>30-week MA</span><span><i style="background:${C.muted}"></i>10-week MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.ma40}"></i>40-week MA</span>` : ''}<span>Candle colour = stage</span>${showBg ? `<span>Background: ${[1, 2, 3, 4].map((k) => `<i style="background:${C['s' + k]};opacity:.5"></i>${k}`).join(' ')}</span>` : ''}<span>▲▼ high-volume weeks (2× avg)</span>` : `<span><i style="background:${C.accent}"></i>150-day MA</span><span><i style="background:${C.muted}"></i>50-day MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.ma40}"></i>200-day MA</span>` : ''}`}<span><i style="background:${C.s4}"></i>Resistance</span><span><i style="background:${C.s2}"></i>Support</span></div>
+      <div class="legend">${chartMode === 'W' ? `<span><i style="background:${C.accent}"></i>30-week MA</span><span><i style="background:${C.muted}"></i>10-week MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.ma40}"></i>40-week MA</span>` : ''}${mono ? '' : '<span>Candle colour = stage</span>'}${showBg ? `<span>Background: ${[1, 2, 3, 4].map((k) => `<i style="background:${C['s' + k]};opacity:.5"></i>${k}`).join(' ')}</span>` : ''}<span>▲▼ high-volume weeks (2× avg)</span>` : `<span><i style="background:${C.accent}"></i>150-day MA</span><span><i style="background:${C.muted}"></i>50-day MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.ma40}"></i>200-day MA</span>` : ''}`}<span><i style="background:${C.s4}"></i>Resistance</span><span><i style="background:${C.s2}"></i>Support</span></div>
     </div>
   </div>`;
   const wb = $('#wlb'); if (wb) wb.onclick = () => { wl.toggle(sym); route(); };
+  $('#monob').onclick = () => { mono = !mono; setPref('ssi.mono', mono); route(); };
   $('#bgb').onclick = () => { showBg = !showBg; try { localStorage.setItem('ssi.bg', showBg ? '1' : '0'); } catch {} route(); };
   $('#ma40b').onclick = () => { showMa40 = !showMa40; try { localStorage.setItem('ssi.ma40', showMa40 ? '1' : '0'); } catch {} route(); };
   app.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { chartMode = b.dataset.m; route(); }));
@@ -381,10 +412,10 @@ async function viewStock(sym) {
     }
     pc.priceScale('bg').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false });
   }
-  const candles = pc.addCandlestickSeries({ upColor: C.s2, downColor: C.s4, borderVisible: false, wickUpColor: C.s2, wickDownColor: C.s4 });
+  const candles = pc.addCandlestickSeries(candleStyle());
   candles.setData(D.t.map((time, i) => {
     const bar = { time, open: D.o[i], high: D.h[i], low: D.l[i], close: D.c[i] };
-    if (W) { const col = C['s' + ch.st[i]] || C.muted; bar.color = col; bar.wickColor = col; }
+    if (W && !mono) { const col = C['s' + ch.st[i]] || C.muted; bar.color = col; bar.wickColor = col; }
     return bar;
   }));
   pc.addLineSeries({ color: C.accent, lineWidth: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(D.t, D.slow));
@@ -396,7 +427,7 @@ async function viewStock(sym) {
   if (!isIdx) {
     const vol = pc.addHistogramSeries({ priceScaleId: 'vol', priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false });
     pc.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-    vol.setData(D.t.map((time, i) => ({ time, value: D.v[i], color: D.c[i] >= D.o[i] ? rgba(C.s2, 0.35) : rgba(C.s4, 0.35) })));
+    vol.setData(D.t.map((time, i) => ({ time, value: D.v[i], color: volColor(D.c[i] >= D.o[i]) })));
   }
   const last = D.t.length - 1;
   const showO = (i) => { if (i == null || i < 0) i = last; $('#ohlc').innerHTML = `${D.t[i]} O ${fmt(D.o[i])} H ${fmt(D.h[i])} L ${fmt(D.l[i])} C ${fmt(D.c[i])}${D.v[i] ? ' Vol ' + Number(D.v[i]).toLocaleString('en-IN') : ''}`; };

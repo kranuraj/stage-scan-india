@@ -224,3 +224,40 @@ table.hist td,table.hist th{padding:9px 14px}
 @media (display-mode:standalone){.foot{display:none}}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ---------- table alignment, sort bar, volume colour, segmented filter ---------- */
+th.c,td.c{text-align:center}
+td.sc{white-space:nowrap}
+td.sc .badge{min-width:30px}
+.dl{display:inline-block;width:2.1em;text-align:left;padding-left:4px;font-variant-numeric:tabular-nums}
+td.num,th{font-variant-numeric:tabular-nums}
+.tsort{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:13px;color:var(--muted)}
+.tsort select{font:15px var(--font);color:var(--text);background:var(--fill);border:0;border-radius:10px;padding:6px 30px 6px 12px;-webkit-appearance:none;appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;background-size:15px}
+.tsort .btn{min-height:32px;width:36px;padding:0}
+.vol{display:inline-block;min-width:44px;text-align:right;padding:1px 6px;border-radius:6px;font-weight:600}
+.vol.vhi{background:color-mix(in srgb,var(--s2) 22%,transparent);color:var(--up)}
+.vol.vmid{background:color-mix(in srgb,var(--s3) 22%,transparent);color:var(--text)}
+.vol.vlo{color:var(--muted);font-weight:400}
+.seg{display:inline-flex;padding:2px;background:var(--fill2);border-radius:10px;gap:2px;overflow-x:auto;max-width:100%}
+.seg button{border:0;background:none;color:var(--text);font:500 13px var(--font);padding:6px 10px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.seg button.on{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.2);font-weight:600}
+.minsc{margin:0 0 12px}
+.tv{white-space:nowrap}
+@media (max-width:760px){
+  .tv{min-height:40px;font-size:14px}
+  .minsc{display:block}.minsc .seg{margin-top:6px;display:flex;width:100%}.minsc .seg button{flex:1}
+}
+@media (max-width:760px){
+  .rbar{flex-wrap:nowrap}
+  .rbar .btn{min-height:34px;padding:6px 11px;font-size:14px}
+  .rbar [data-csv] span{display:none}
+}
+.ex{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.02em;padding:1px 5px;border-radius:5px;background:var(--fill);color:var(--muted);vertical-align:2px}
+.ex.big{font-size:12px;padding:2px 7px;vertical-align:6px}
+@media (max-width:760px){
+  #ohlc{flex-basis:100%;font-size:11px}
+  .row:has(#ohlc){gap:6px;flex-wrap:wrap}
+  .row:has(#ohlc) .spacer{display:none}
+  .row:has(#ohlc) .btn{flex:1 1 auto;min-height:32px;padding:5px 6px;font-size:13px;white-space:nowrap}
+}

@@ -27,11 +27,12 @@ UA = {"User-Agent": "Mozilla/5.0 (stage-scan-india)"}
 SEARCH = "https://query1.finance.yahoo.com/v1/finance/search"
 
 
-def _lookup(sym: str) -> tuple[str, str, str]:
+def _lookup(sym: str, ticker: str | None = None) -> tuple[str, str, str]:
+    ticker = ticker or f"{sym}.NS"
     try:
-        r = requests.get(SEARCH, params={"q": f"{sym}.NS", "quotesCount": 3, "newsCount": 0}, headers=UA, timeout=20)
+        r = requests.get(SEARCH, params={"q": ticker, "quotesCount": 3, "newsCount": 0}, headers=UA, timeout=20)
         for q in r.json().get("quotes", []):
-            if q.get("symbol") == f"{sym}.NS":
+            if q.get("symbol") == ticker:
                 return sym, q.get("sector") or "", q.get("industry") or ""
     except Exception:  # noqa: BLE001
         pass
@@ -54,14 +55,17 @@ def save(data: dict[str, tuple[str, str]]) -> None:
             w.writerow([s, *data[s]])
 
 
-def update(symbols: list[str], workers: int = 4, retry: int = 200) -> dict[str, tuple[str, str]]:
-    """Look up symbols not seen before, then retry some that came back blank."""
+def update(symbols, workers: int = 4, retry: int = 200) -> dict[str, tuple[str, str]]:
+    """Look up symbols not seen before, then retry some that came back blank.
+    symbols: a list of NSE symbols, or a dict of symbol -> Yahoo ticker."""
+    tick = symbols if isinstance(symbols, dict) else {s: f"{s}.NS" for s in symbols}
+    symbols = list(tick)
     data = load()
     missing = [s for s in symbols if s not in data]
     if missing:
         print(f"classifying {len(missing)} new symbols")
         with ThreadPoolExecutor(workers) as ex:
-            for sym, sec, ind in ex.map(_lookup, missing):
+            for sym, sec, ind in ex.map(lambda s: _lookup(s, tick[s]), missing):
                 data[sym] = (sec, ind)
         save(data)
     # Yahoo rate-limits bursts: retry earlier blanks slowly, a limited number per build
@@ -69,7 +73,7 @@ def update(symbols: list[str], workers: int = 4, retry: int = 200) -> dict[str, 
     if blanks:
         found = 0
         for s in blanks:
-            sym, sec, ind = _lookup(s)
+            sym, sec, ind = _lookup(s, tick[s])
             if ind:
                 data[s] = (sec, ind); found += 1
             time.sleep(0.35)
