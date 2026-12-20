@@ -333,3 +333,6 @@ h1.sth .ex.big{vertical-align:0;line-height:1.5}
 }
 @media (min-width:1025px){.stabs .stat{padding:8px 0}}
 .btn.tv.tv{background:var(--accent-bg);color:#fff;font-weight:600}
+/* scan chips: always one row; compact, scrolls sideways if the screen is narrow */
+.tabs{flex-wrap:nowrap;overflow-x:auto;gap:5px}
+.tabs button{flex:none;white-space:nowrap;padding:6px 10px;font-size:13px;min-height:32px;gap:4px}
