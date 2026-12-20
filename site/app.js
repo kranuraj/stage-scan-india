@@ -5,8 +5,8 @@ const cache = {};
 const load = (f) => (cache[f] ??= fetch(`data/${f}`).then((r) => { if (!r.ok) throw new Error(f); return r.json(); }));
 // Apple system colours, dark and light; charts follow the phone's appearance setting
 const THEMES = {
-  dark: { s1: '#5E5CE6', s2: '#30D158', s3: '#FF9F0A', s4: '#FF453A', accent: '#0A84FF', ma40: '#BF5AF2', text: '#FFFFFF', muted: '#8E8E93', line: 'rgba(84,84,88,.55)', grid: 'rgba(84,84,88,.22)', tint: 0.15 },
-  light: { s1: '#5856D6', s2: '#34C759', s3: '#FF9500', s4: '#FF3B30', accent: '#007AFF', ma40: '#AF52DE', text: '#000000', muted: '#8E8E93', line: 'rgba(60,60,67,.22)', grid: 'rgba(60,60,67,.08)', tint: 0.16 },
+  dark: { s1: '#5E5CE6', s2: '#30D158', s3: '#FF9F0A', s4: '#FF453A', accent: '#0A84FF', ma40: '#BF5AF2', text: '#FFFFFF', muted: '#8E8E93', line: 'rgba(84,84,88,.55)', grid: 'rgba(84,84,88,.22)', tint: 0.15, bg: { 1: 'rgba(100,160,255,.10)', 2: 'rgba(48,209,88,.10)', 3: 'rgba(255,170,40,.11)', 4: 'rgba(255,69,58,.11)' } },
+  light: { s1: '#5856D6', s2: '#34C759', s3: '#FF9500', s4: '#FF3B30', accent: '#007AFF', ma40: '#AF52DE', text: '#000000', muted: '#8E8E93', line: 'rgba(60,60,67,.22)', grid: 'rgba(60,60,67,.08)', tint: 0.16, bg: { 1: '#EAF1FA', 2: '#E6F5E9', 3: '#FDF2E0', 4: '#FCE8E6' } },
 };
 const isDark = () => document.documentElement.classList.contains('dark');
 const C = { ...THEMES[isDark() ? 'dark' : 'light'] };
@@ -392,7 +392,7 @@ async function viewStock(sym) {
       <div class="chart tall" id="pc"></div>
       ${chartMode === 'W' ? `<div class="muted cap">Mansfield RS vs Nifty 500 (dotted: 10-week average)</div><div class="chart short" id="rc"></div>
       <div class="muted cap">Trend Score</div><div class="chart short" id="scc"></div>` : ''}
-      <div class="legend">${chartMode === 'W' ? `<span><i style="background:${C.accent}"></i>30-week MA</span><span><i style="background:${C.muted}"></i>10-week MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.ma40}"></i>40-week MA</span>` : ''}${mono ? '' : '<span>Candle colour = stage</span>'}${showBg ? `<span>Background: ${[1, 2, 3, 4].map((k) => `<i style="background:${C['s' + k]};opacity:.5"></i>${k}`).join(' ')}</span>` : ''}<span>▲▼ high-volume weeks (2× avg)</span>` : `<span><i style="background:${C.accent}"></i>150-day MA</span><span><i style="background:${C.muted}"></i>50-day MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.ma40}"></i>200-day MA</span>` : ''}`}<span><i style="background:${C.s4}"></i>Resistance</span><span><i style="background:${C.s2}"></i>Support</span></div>
+      <div class="legend">${chartMode === 'W' ? `<span><i style="background:${C.accent}"></i>30-week MA</span><span><i style="background:${C.muted}"></i>10-week MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.ma40}"></i>40-week MA</span>` : ''}${mono ? '' : '<span>Candle colour = stage</span>'}${showBg ? `<span>Background: ${[1, 2, 3, 4].map((k) => `<i style="background:${C.bg[k]};box-shadow:inset 0 0 0 1px ${rgba(C['s' + k], 0.35)};opacity:.5"></i>${k}`).join(' ')}</span>` : ''}<span>▲▼ high-volume weeks (2× avg)</span>` : `<span><i style="background:${C.accent}"></i>150-day MA</span><span><i style="background:${C.muted}"></i>50-day MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.ma40}"></i>200-day MA</span>` : ''}`}<span><i style="background:${C.s4}"></i>Resistance</span><span><i style="background:${C.s2}"></i>Support</span></div>
     </div>
   </div>`;
   app.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => { stockTab = b.dataset.st; try { localStorage.setItem('ssi.stab', stockTab); } catch {} app.querySelectorAll('[data-st]').forEach((x) => x.classList.toggle('on', x === b)); app.querySelectorAll('.stp').forEach((x) => (x.hidden = x.dataset.p !== stockTab)); }));
@@ -411,7 +411,7 @@ async function viewStock(sym) {
     let j = 0;
     const st = W ? ch.st : D.t.map((d) => { while (j < ch.t.length - 1 && ch.t[j] < d) j++; return ch.st[j]; });
     // one solid area per run of the same stage (the library joins a series across gaps)
-    const TINT = Object.fromEntries([1, 2, 3, 4].map((k) => [k, rgba(C['s' + k], C.tint)]));
+    const TINT = C.bg;
     const fixed = () => ({ priceRange: { minValue: 0, maxValue: 1 } });
     let from = 0;
     for (let i = 1; i <= D.t.length; i++) {
