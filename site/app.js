@@ -25,6 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 const STAGE = { 0: 'n/a', 1: 'Basing', 2: 'Advancing', 3: 'Topping', 4: 'Declining' };
 let charts = [];
+let stockTab = (() => { try { return localStorage.getItem('ssi.stab') || 'det'; } catch { return 'det'; } })();
 
 /* ---------- helpers ---------- */
 const fmt = (x, d = 2) => (x == null ? '–' : Number(x).toLocaleString('en-IN', { maximumFractionDigits: d, minimumFractionDigits: d }));
@@ -372,14 +373,15 @@ async function viewStock(sym) {
         </div>
         <p style="margin:12px 0 0">${esc(sym.replace('^', ''))} has a Trend Score of <b>${sc ?? '–'} out of 10</b>${range ? `, in the ${range} range` : ''}${d ? `, ${d > 0 ? 'up' : 'down'} ${Math.abs(d)} from last week` : ', unchanged from last week'}. It has been in Stage ${x.st} (${STAGE[x.st]}) for ${x.wk} week${x.wk === 1 ? '' : 's'}.</p>
       </div>
-      <div class="card" style="margin-top:12px">
-        ${[['Stage', badge(x.st, x.sub) + ' ' + STAGE[x.st]], ['Sector', `<a href="#/sector/${encodeURIComponent(x.ind)}">${esc(x.ind)}</a>`], ['Sub-industry', x.subi && x.subi !== 'Unclassified' ? `<a href="#/subind/${encodeURIComponent(x.subi)}">${esc(x.subi)}</a>` : '–'], ['Close', '₹' + fmt(x.c) + ' ' + pct(x.chg)], ['30-week MA', fmt(x.ma) + ' ' + pct(x.dma)], ['MA slope (5 wks)', pct(x.slope)], ['Mansfield RS', num(x.mrs, 2)], ['Volume vs 10W avg', fmt(x.vr, 1) + '×'], ['Resistance / support', fmt(x.res) + ' / ' + fmt(x.sup)], ['52-week high', fmt(x.hi52) + ' ' + pct(x.off_hi)], ['Turnover ₹ Cr/wk', fmt(x.to, 1)]]
+      <div class="card stabs" style="margin-top:12px">
+        <div class="seg sseg" role="tablist">${[['det', 'Details'], ['wk', 'Weekly'], ['hist', 'Stage history']].map(([k, n]) => `<button type="button" role="tab" data-st="${k}" class="${stockTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+        <div class="stp" data-p="det"${stockTab === 'det' ? '' : ' hidden'}>${[['Stage', badge(x.st, x.sub) + ' ' + STAGE[x.st]], ['Sector', `<a href="#/sector/${encodeURIComponent(x.ind)}">${esc(x.ind)}</a>`], ['Sub-industry', x.subi && x.subi !== 'Unclassified' ? `<a href="#/subind/${encodeURIComponent(x.subi)}">${esc(x.subi)}</a>` : '–'], ['Close', '₹' + fmt(x.c) + ' ' + pct(x.chg)], ['30-week MA', fmt(x.ma) + ' ' + pct(x.dma)], ['MA slope (5 wks)', pct(x.slope)], ['Mansfield RS', num(x.mrs, 2)], ['Volume vs 10W avg', fmt(x.vr, 1) + '×'], ['Resistance / support', fmt(x.res) + ' / ' + fmt(x.sup)], ['52-week high', fmt(x.hi52) + ' ' + pct(x.off_hi)], ['Turnover ₹ Cr/wk', fmt(x.to, 1)]]
           .map(([a, b]) => `<div class="stat"><span class="muted">${a}</span><span>${b}</span></div>`).join('')}
       </div>
-      <div class="card" style="margin-top:12px;padding:0"><table class="hist"><thead><tr><th class="l">Week</th><th>Mansfield RS</th><th>Score</th><th>Stage</th></tr></thead><tbody>
+        <div class="stp stp-t" data-p="wk"${stockTab === 'wk' ? '' : ' hidden'}><table class="hist"><thead><tr><th class="l">Week</th><th>Mansfield RS</th><th>Score</th><th>Stage</th></tr></thead><tbody>
         ${hist.map((h) => `<tr><td class="l num">${h.t}</td><td class="num">${num(h.mrs, 2)}</td><td>${scoreChip(h.sc)}</td><td>${badge(h.st, h.sub)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="card" style="margin-top:12px"><h2>Stage history</h2>
-        ${runs.slice(-8).reverse().map((r) => `<div class="stat"><span>${badge(r.s)} <span class="muted">from ${r.from}</span></span><span>${r.n} wks</span></div>`).join('')}</div>
+        <div class="stp" data-p="hist"${stockTab === 'hist' ? '' : ' hidden'}>${runs.slice(-14).reverse().map((r) => `<div class="stat"><span>${badge(r.s)} <span class="muted">from ${r.from}</span></span><span>${r.n} wks</span></div>`).join('')}</div>
+      </div>
     </div>
     <div class="card">
       <div class="row" style="margin-bottom:8px"><span id="ohlc"></span><div class="spacer"></div>
@@ -393,6 +395,7 @@ async function viewStock(sym) {
       <div class="legend">${chartMode === 'W' ? `<span><i style="background:${C.accent}"></i>30-week MA</span><span><i style="background:${C.muted}"></i>10-week MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.ma40}"></i>40-week MA</span>` : ''}${mono ? '' : '<span>Candle colour = stage</span>'}${showBg ? `<span>Background: ${[1, 2, 3, 4].map((k) => `<i style="background:${C['s' + k]};opacity:.5"></i>${k}`).join(' ')}</span>` : ''}<span>▲▼ high-volume weeks (2× avg)</span>` : `<span><i style="background:${C.accent}"></i>150-day MA</span><span><i style="background:${C.muted}"></i>50-day MA (dotted)</span>${showMa40 ? `<span><i style="background:${C.ma40}"></i>200-day MA</span>` : ''}`}<span><i style="background:${C.s4}"></i>Resistance</span><span><i style="background:${C.s2}"></i>Support</span></div>
     </div>
   </div>`;
+  app.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => { stockTab = b.dataset.st; try { localStorage.setItem('ssi.stab', stockTab); } catch {} app.querySelectorAll('[data-st]').forEach((x) => x.classList.toggle('on', x === b)); app.querySelectorAll('.stp').forEach((x) => (x.hidden = x.dataset.p !== stockTab)); }));
   const wb = $('#wlb'); if (wb) wb.onclick = () => { wl.toggle(sym); route(); };
   $('#monob').onclick = () => { mono = !mono; setPref('ssi.mono', mono); route(); };
   $('#bgb').onclick = () => { showBg = !showBg; try { localStorage.setItem('ssi.bg', showBg ? '1' : '0'); } catch {} route(); };

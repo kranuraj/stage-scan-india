@@ -319,3 +319,17 @@ td.num,th{font-variant-numeric:tabular-nums}
 h1.sth{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
 h1.sth .ex.big{vertical-align:0;line-height:1.5}
 .stn{font-weight:400;font-size:16px;color:var(--muted);letter-spacing:0}
+/* stock page: tabbed side panel, charts sized to the first screen */
+.stabs{padding-top:14px}
+.sseg{display:flex;width:100%;margin-bottom:6px}
+.sseg button{flex:1}
+.stp-t{margin:6px -20px -20px}
+.stp-t table{width:100%}
+@media (min-width:1025px){
+  .split{align-items:start}
+  .split>.card{position:sticky;top:76px}
+  #pc{height:max(260px,calc(100vh - 2 * clamp(90px,13vh,150px) - 365px))}
+  #rc,#scc{height:clamp(90px,13vh,150px)}
+}
+@media (min-width:1025px){.stabs .stat{padding:8px 0}}
+.btn.tv.tv{background:var(--accent-bg);color:#fff;font-weight:600}
