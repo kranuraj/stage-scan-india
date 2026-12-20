@@ -115,7 +115,7 @@ const STOCK_COLS = [
   { k: 'subi', label: 'Sub-industry', cls: 'l muted', fmt: (v) => esc((v || '').slice(0, 30)) },
   { k: 'st', label: 'Stage', cls: 'c', fmt: (v, r) => badge(v, r.sub) },
   { k: 'wk', label: 'Wks', fmt: (v) => v },
-  { k: 'sc', label: 'Score', cls: 'c sc', fmt: (v, r) => scoreChip(v) + delta(v, r.sc_prev) },
+  { k: 'sc', label: 'Score', cls: 'c sc', fmt: (v, r) => '<span class="scw">' + scoreChip(v) + delta(v, r.sc_prev) + '</span>' },
   { k: 'rt', label: 'Rating', fmt: (v) => fmt(v, 0) },
   { k: 'c', label: 'Close', fmt: (v) => fmt(v) },
   { k: 'chg', label: '1W', fmt: pct },
