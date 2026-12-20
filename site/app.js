@@ -612,6 +612,7 @@ function initSearch(stocks) {
     const c = e.target.closest('[data-c]'); if (c) { cat = c.dataset.c; sel = 0; render(); q.focus(); return; }
     const a = e.target.closest('.sr-it'); if (a) { e.preventDefault(); go(items[+a.dataset.i]); }
   });
-  q.addEventListener('blur', () => setTimeout(close, 120));
+  q.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== q) close(); }, 120));
+  document.addEventListener('pointerdown', (e) => { if (!box.hidden && !form.contains(e.target)) { close(); q.blur(); } }, true);
   document.addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); } });
 }
