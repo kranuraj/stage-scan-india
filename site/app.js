@@ -452,7 +452,9 @@ async function viewStock(sym) {
   const rc = rsPane($('#rc'), ch.t, ch.mrs, pc);
   rc.addLineSeries({ color: C.muted, lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(ch.t, ch.mrs_ma));
   const scc = mkChart($('#scc'));
-  const scs = scc.addLineSeries({ color: C.text, lineWidth: 2 }); scs.setData(series(ch.t, ch.sc));
+  // line takes the zone colour: green 7+ (strong), red 3 or less (weak), neutral between
+  const zc = (v) => (v >= 7 ? C.s2 : v <= 3 ? C.s4 : C.text);
+  const scs = scc.addLineSeries({ color: C.text, lineWidth: 2 }); scs.setData(series(ch.t, ch.sc).map((p) => ({ ...p, color: zc(p.value) })));
   const sl = scc.addLineSeries({ color: 'transparent', priceLineVisible: false, lastValueVisible: false });
   sl.setData(series(ch.t, ch.sc.map(() => 5)));
   sl.createPriceLine({ price: 7, color: C.s2, lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
