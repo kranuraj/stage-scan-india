@@ -8,10 +8,21 @@ const THEMES = {
   dark: { s1: '#5E5CE6', s2: '#30D158', s3: '#FF9F0A', s4: '#FF453A', accent: '#0A84FF', ma40: '#BF5AF2', text: '#FFFFFF', muted: '#8E8E93', line: 'rgba(84,84,88,.55)', grid: 'rgba(84,84,88,.22)', tint: 0.15 },
   light: { s1: '#5856D6', s2: '#34C759', s3: '#FF9500', s4: '#FF3B30', accent: '#007AFF', ma40: '#AF52DE', text: '#000000', muted: '#8E8E93', line: 'rgba(60,60,67,.22)', grid: 'rgba(60,60,67,.08)', tint: 0.16 },
 };
-const lightMQ = matchMedia('(prefers-color-scheme: light)');
-const C = { ...THEMES[lightMQ.matches ? 'light' : 'dark'] };
+const isDark = () => document.documentElement.classList.contains('dark');
+const C = { ...THEMES[isDark() ? 'dark' : 'light'] };
 const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
-lightMQ.addEventListener?.('change', (e) => { Object.assign(C, THEMES[e.matches ? 'light' : 'dark']); route(); });
+const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+function paintThemeBtn() { const b = document.getElementById('themeb'); if (b) { b.innerHTML = isDark() ? SUN : MOON; b.title = isDark() ? 'Light theme' : 'Dark theme'; } }
+document.addEventListener('DOMContentLoaded', () => {
+  paintThemeBtn();
+  document.getElementById('themeb')?.addEventListener('click', () => {
+    const d = !isDark(); document.documentElement.classList.toggle('dark', d);
+    localStorage.setItem('ssi.theme', d ? 'dark' : 'light');
+    document.getElementById('themecolor').content = d ? '#000000' : '#F2F2F7';
+    Object.assign(C, THEMES[d ? 'dark' : 'light']); paintThemeBtn(); route();
+  });
+});
 const STAGE = { 0: 'n/a', 1: 'Basing', 2: 'Advancing', 3: 'Topping', 4: 'Declining' };
 let charts = [];
 
@@ -52,7 +63,7 @@ function mkChart(el, opts = {}) {
     layout: { background: { color: 'transparent' }, textColor: C.muted, fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif', fontSize: 11, attributionLogo: false },
     grid: { vertLines: { color: C.grid }, horzLines: { color: C.grid } },
     rightPriceScale: { borderColor: C.line }, timeScale: { borderColor: C.line },
-    crosshair: { mode: 0 },
+    crosshair: { mode: 0, vertLine: { style: 2, width: 1, labelVisible: true }, horzLine: { style: 2, width: 1 } },
     handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
     handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: true },
     ...opts,
@@ -323,7 +334,7 @@ async function viewScreener() {
 
 function rsPane(el, t, mrs, main) {
   const c = mkChart(el, { timeScale: { visible: true, borderColor: C.line } });
-  c.addBaselineSeries({ baseValue: { type: 'price', price: 0 }, topLineColor: C.s2, bottomLineColor: C.s4, topFillColor1: rgba(C.s2, 0.25), topFillColor2: rgba(C.s2, 0), bottomFillColor1: rgba(C.s4, 0), bottomFillColor2: rgba(C.s4, 0.25), lineWidth: 2 }).setData(series(t, mrs));
+  (c._main = c.addBaselineSeries({ baseValue: { type: 'price', price: 0 }, topLineColor: C.s2, bottomLineColor: C.s4, topFillColor1: rgba(C.s2, 0.25), topFillColor2: rgba(C.s2, 0), bottomFillColor1: rgba(C.s4, 0), bottomFillColor2: rgba(C.s4, 0.25), lineWidth: 2 })).setData(series(t, mrs));
   c.timeScale().fitContent();
   // keep the two panes scrolled together
   let lock = false;
@@ -348,7 +359,7 @@ async function viewStock(sym) {
   const hist = ch.t.map((t, i) => ({ t, mrs: ch.mrs[i], sc: ch.sc[i], sub: ch.sub[i], st: ch.st[i] })).slice(-12).reverse();
   app.innerHTML = `
   <div class="row"><h1>${esc(sym.replace('^', ''))} <span class="ex big">${isIdx ? 'INDEX' : esc(x.ex || 'NSE')}</span> <span class="muted" style="font-weight:400;font-size:16px">${esc(x.n)}</span></h1><div class="spacer"></div>
-    <a class="btn tv" href="${tvUrl(x)}" target="_blank" rel="noopener">TradingView ↗</a>${isIdx ? '' : `<button class="btn star ${wl.has(sym) ? 'on' : ''}" id="wlb" aria-label="${wl.has(sym) ? 'Remove from watchlist' : 'Add to watchlist'}">${wl.has(sym) ? '★' : '☆'}<span> ${wl.has(sym) ? 'In watchlist' : 'Add to watchlist'}</span></button>`}</div>
+    <a class="btn tv" href="${tvUrl(x)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:5px"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Open in TradingView</a>${isIdx ? '' : `<button class="btn star ${wl.has(sym) ? 'on' : ''}" id="wlb" aria-label="${wl.has(sym) ? 'Remove from watchlist' : 'Add to watchlist'}">${wl.has(sym) ? '★' : '☆'}<span> ${wl.has(sym) ? 'In watchlist' : 'Add to watchlist'}</span></button>`}</div>
   <div class="grid split">
     <div>
       <div class="card"><div class="row"><h2 style="margin:0">Trend Score</h2><div class="spacer"></div>${d ? `<span class="badge ${d > 0 ? 'b2' : 'b4'}">${d > 0 ? 'RISING +' + d : 'FALLING ' + d}</span>` : '<span class="badge b0">UNCHANGED</span>'}</div>
@@ -374,6 +385,7 @@ async function viewStock(sym) {
       <div class="row" style="margin-bottom:8px"><span id="ohlc"></span><div class="spacer"></div>
         <button class="btn ${showBg ? 'on' : ''}" id="bgb" title="Shade the chart by stage">Stages</button>
         <button class="btn ${mono ? 'on' : ''}" id="monob" title="Black and white candles and volume">B/W</button>
+        <a class="btn tvc" href="${tvUrl(x)}" target="_blank" rel="noopener" title="Open this chart on TradingView">Open in TradingView ↗</a>
         <button class="btn ${showMa40 ? 'on' : ''}" id="ma40b" title="Slower long-term trend line; not used for stages">${chartMode === 'W' ? '40W' : '200D'} MA</button>
         <button class="btn ${chartMode === 'W' ? 'on' : ''}" data-m="W">W</button><button class="btn ${chartMode === 'D' ? 'on' : ''}" data-m="D">D</button></div>
       <div class="chart tall" id="pc"></div>
@@ -437,13 +449,24 @@ async function viewStock(sym) {
   const rc = rsPane($('#rc'), ch.t, ch.mrs, pc);
   rc.addLineSeries({ color: C.muted, lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false }).setData(series(ch.t, ch.mrs_ma));
   const scc = mkChart($('#scc'));
-  scc.addLineSeries({ color: C.text, lineWidth: 2 }).setData(series(ch.t, ch.sc));
+  const scs = scc.addLineSeries({ color: C.text, lineWidth: 2 }); scs.setData(series(ch.t, ch.sc));
   const sl = scc.addLineSeries({ color: 'transparent', priceLineVisible: false, lastValueVisible: false });
   sl.setData(series(ch.t, ch.sc.map(() => 5)));
   sl.createPriceLine({ price: 7, color: C.s2, lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
   sl.createPriceLine({ price: 3, color: C.s4, lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
   scc.timeScale().fitContent();
   let lock = false;
+  // one crosshair across price, RS and score panes, like TradingView
+  const panes = [[pc, candles, ch.c], [rc, rc._main, ch.mrs], [scc, scs, ch.sc]];
+  [pc, rc, scc].forEach((c) => c.applyOptions({ rightPriceScale: { minimumWidth: 64 } }));
+  let xlock = false;
+  panes.forEach(([a]) => a.subscribeCrosshairMove((p) => {
+    if (xlock) return; xlock = true;
+    const i = p.time ? ch.t.indexOf(p.time) : -1;
+    panes.forEach(([b, s, v]) => { if (b === a) return; if (i < 0 || v[i] == null) b.clearCrosshairPosition(); else b.setCrosshairPosition(v[i], p.time, s); });
+    if (a !== pc) showO(i);
+    xlock = false;
+  }));
   [pc, rc, scc].forEach((a) => a.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (lock || !r) return; lock = true; [pc, rc, scc].forEach((b) => b !== a && b.timeScale().setVisibleLogicalRange(r)); lock = false; }));
 }
 
@@ -512,11 +535,84 @@ async function route() {
     $('#symlist').innerHTML = stocks.map((x) => `<option value="${esc(x.s)}">${esc(x.n)}</option>`).join('');
     const mine = Object.values(wl.all()).flat();
     $('#alertdot2').hidden = $('#alertdot').hidden = !(localStorage.getItem(SEEN_KEY) !== meta.asof && changes.some((c) => mine.includes(c.s)));
-    $('#search').onsubmit = (e) => {
-      e.preventDefault();
-      const q = $('#q').value.trim().toUpperCase();
-      const hit = stocks.find((x) => x.s === q) || stocks.find((x) => x.n.toUpperCase().includes(q));
-      if (hit) { location.hash = link(hit.s); $('#q').value = ''; }
-    };
+    initSearch(stocks);
   } catch { /* data missing – route() shows the message */ }
 })();
+
+/* ---------- search ---------- */
+const PAGES = [['Market overview', '#/'], ['Sectors', '#/sectors'], ['Sub-industries', '#/sectors/sub'], ['Scans', '#/scans'], ['Screener', '#/screener'], ['Watchlist', '#/watchlist'], ['Weekly report', '#/report']];
+const SCATS = [['all', 'All'], ['stock', 'Stocks'], ['sector', 'Sectors'], ['subi', 'Sub-industries'], ['scan', 'Scans'], ['page', 'Pages']];
+const RECENT_KEY = 'ssi.recent';
+function initSearch(stocks) {
+  const q = $('#q'), form = $('#search');
+  q.removeAttribute('list');
+  const box = document.createElement('div'); box.className = 'sres'; box.hidden = true; form.appendChild(box);
+  let cat = 'all', items = [], sel = 0, sectors = null, subis = null;
+  const ensure = async () => {
+    if (sectors) return;
+    const [a, b] = await Promise.all([load('industries.json').catch(() => []), load('subindustries.json').catch(() => [])]);
+    sectors = a.map((x) => ({ n: x.ind, c: x.n, st: x.st })); subis = b.map((x) => ({ n: x.ind, c: x.n, st: x.st, sec: x.sector }));
+  };
+  const norm = (t) => (t || '').toUpperCase();
+  const scoreText = (t, Q) => { const T = norm(t); if (T === Q) return 0; if (T.startsWith(Q)) return 1; if (T.split(/[\s&()\-.,/]+/).some((w) => w.startsWith(Q))) return 2; if (T.includes(Q)) return 3; return -1; };
+  const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; } };
+  const remember = (s) => localStorage.setItem(RECENT_KEY, JSON.stringify([s, ...recent().filter((x) => x !== s)].slice(0, 8)));
+  const bySym = new Map(stocks.map((x) => [x.s, x]));
+  const stockItem = (x) => ({ t: 'stock', href: link(x.s), sym: x.s, html: `<span class="sr-main"><b>${esc(x.s)}</b>${x.ex === 'BSE' ? ' <span class="ex">BSE</span>' : ''}<span class="sr-sub">${esc(x.n)}</span></span><span class="sr-meta">${badge(x.st, x.sub)}<span class="sr-px">₹${fmt(x.c)}</span>${pct(x.chg)}</span>` });
+  function search(raw) {
+    const Q = norm(raw.trim()); const out = [];
+    if (!Q) {
+      const r = recent().map((s) => bySym.get(s)).filter(Boolean);
+      if (r.length && (cat === 'all' || cat === 'stock')) out.push(['Recent', r.map(stockItem)]);
+      if (cat === 'all' || cat === 'page') out.push(['Pages', PAGES.map(([n, h]) => ({ t: 'page', href: h, html: `<span class="sr-main"><b>${esc(n)}</b></span>` }))]);
+      if (cat === 'scan') out.push(['Scans', Object.entries(SCANS).map(([k, [n, d]]) => ({ t: 'scan', href: `#/scans/${k}`, html: `<span class="sr-main"><b>${esc(n)}</b><span class="sr-sub">${esc(d)}</span></span>` }))]);
+      if (cat === 'sector' && sectors) out.push(['Sectors', sectors.map(grp('sector'))]);
+      if (cat === 'subi' && subis) out.push(['Sub-industries', subis.map(grp('subind'))]);
+      return out;
+    }
+    if (cat === 'all' || cat === 'stock') {
+      const hits = [];
+      for (const x of stocks) {
+        const a = scoreText(x.s, Q), b = scoreText(x.n, Q);
+        const sc = a < 0 ? (b < 0 ? -1 : b + 1) : a;
+        if (sc >= 0) hits.push([sc, -(x.to || 0), x]);
+      }
+      hits.sort((p, r) => p[0] - r[0] || p[1] - r[1]);
+      if (hits.length) out.push(['Stocks', hits.slice(0, cat === 'stock' ? 40 : 8).map((h) => stockItem(h[2])), hits.length]);
+    }
+    const rank = (arr) => arr.map((x) => [scoreText(x.n, Q), x]).filter((p) => p[0] >= 0).sort((p, r) => p[0] - r[0] || r[1].c - p[1].c).map((p) => p[1]);
+    const lim = cat === 'all' ? 5 : 40;
+    if ((cat === 'all' || cat === 'sector') && sectors) { const r = rank(sectors); if (r.length) out.push(['Sectors', r.slice(0, lim).map(grp('sector')), r.length]); }
+    if ((cat === 'all' || cat === 'subi') && subis) { const r = rank(subis); if (r.length) out.push(['Sub-industries', r.slice(0, lim).map(grp('subind')), r.length]); }
+    if (cat === 'all' || cat === 'scan') { const r = Object.entries(SCANS).filter(([k, [n, d]]) => scoreText(n, Q) >= 0 || norm(d).includes(Q)); if (r.length) out.push(['Scans', r.map(([k, [n, d]]) => ({ t: 'scan', href: `#/scans/${k}`, html: `<span class="sr-main"><b>${esc(n)}</b><span class="sr-sub">${esc(d)}</span></span>` }))]); }
+    if (cat === 'all' || cat === 'page') { const r = PAGES.filter(([n]) => scoreText(n, Q) >= 0); if (r.length) out.push(['Pages', r.map(([n, h]) => ({ t: 'page', href: h, html: `<span class="sr-main"><b>${esc(n)}</b></span>` }))]); }
+    return out;
+  }
+  function grp(kind) { return (x) => ({ t: kind, href: `#/${kind}/${encodeURIComponent(x.n)}`, html: `<span class="sr-main"><b>${esc(x.n)}</b><span class="sr-sub">${x.sec && x.sec !== x.n ? esc(x.sec) + ' · ' : ''}${x.c} stocks</span></span><span class="sr-meta">${badge(x.st)}</span>` }); }
+  function render() {
+    const groups = search(q.value); items = groups.flatMap((g) => g[1]); sel = Math.min(sel, Math.max(0, items.length - 1));
+    let i = 0;
+    box.innerHTML = `<div class="sr-cats">${SCATS.map(([k, n]) => `<button type="button" data-c="${k}" class="${k === cat ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <div class="sr-list">${groups.length ? groups.map(([h, arr, total]) => `<div class="sr-h">${h}${total > arr.length ? ` <span>${arr.length} of ${total}</span>` : ''}</div>` + arr.map((it) => `<a class="sr-it${i === sel ? ' sel' : ''}" data-i="${i++}" href="${it.href}">${it.html}</a>`).join('')).join('') : `<div class="sr-empty">No matches for “${esc(q.value)}”</div>`}</div>
+      <div class="sr-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span><span><kbd>/</kbd> search</span></div>`;
+  }
+  const open = async () => { box.hidden = false; document.body.classList.add('searching'); render(); await ensure(); if (!box.hidden) render(); };
+  const close = () => { box.hidden = true; document.body.classList.remove('searching'); };
+  const go = (it) => { if (!it) return; if (it.t === 'stock') remember(it.sym); location.hash = it.href; q.value = ''; close(); q.blur(); };
+  q.addEventListener('focus', open);
+  q.addEventListener('input', () => { sel = 0; if (box.hidden) open(); else render(); });
+  q.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(items.length - 1, sel + 1); render(); box.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, sel - 1); render(); box.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Escape') { close(); q.blur(); }
+    else if (e.key === 'Tab' && !box.hidden) { e.preventDefault(); const k = SCATS.findIndex((c) => c[0] === cat); cat = SCATS[(k + (e.shiftKey ? SCATS.length - 1 : 1)) % SCATS.length][0]; sel = 0; render(); }
+  });
+  form.onsubmit = (e) => { e.preventDefault(); go(items[sel]); };
+  box.addEventListener('mousedown', (e) => e.preventDefault());
+  box.addEventListener('click', (e) => {
+    const c = e.target.closest('[data-c]'); if (c) { cat = c.dataset.c; sel = 0; render(); q.focus(); return; }
+    const a = e.target.closest('.sr-it'); if (a) { e.preventDefault(); go(items[+a.dataset.i]); }
+  });
+  q.addEventListener('blur', () => setTimeout(close, 120));
+  document.addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); } });
+}
