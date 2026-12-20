@@ -107,7 +107,8 @@ The same workflow also sends the email alerts, if they are set up.
   a signed HttpOnly cookie then remembers that browser for a year. Two passwords,
   both Vercel environment variables (never in the code):
   - `SITE_PASSWORD`: shared with users. Their watchlists and settings stay in
-    their own browser.
+    their own browser. Users are signed out every Monday at 00:00 India time
+    and enter the password again.
   - `ADMIN_PASSWORD`: owner only. Watchlists and settings sync to a private
     Vercel Blob store (`api/sync.js`) and follow the owner to every device.
   Changing a password signs out whoever used it and takes effect on the next

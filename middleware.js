@@ -23,7 +23,7 @@ const pass = () => new Response(null, { headers: { 'x-middleware-next': '1' } })
 // Passwords live only in Vercel environment variables (SITE_PASSWORD for
 // everyone, ADMIN_PASSWORD for the owner). A signed HttpOnly cookie remembers
 // the browser for a year; changing a password signs out whoever used it.
-import { COOKIE, sign, same, cookieOf, tokens } from './lib/auth.js';
+import { COOKIE, sign, same, cookieOf, tokens, weekKey, secsToWeekEnd } from './lib/auth.js';
 const OPEN = /^\/(robots\.txt|manifest\.webmanifest|icons\/)/;
 const page = (err) => new Response(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow"><title>Stage Scan India</title><link rel="apple-touch-icon" href="/icons/icon-180.png"><meta name="color-scheme" content="light">
@@ -66,11 +66,12 @@ export default async function middleware(req) {
     if (!agreed) return page('Please tick the box to continue.');
     let role = '';
     if (given && t.admin && same(await sign(given, 'admin'), t.admin)) role = 'admin';
-    else if (given && t.user && same(await sign(given, 'user'), t.user)) role = 'user';
+    else if (given && t.user && same(await sign(given, 'user/w' + weekKey()), t.user)) role = 'user';
     if (role) {
       const hd = new Headers({ location: '/', 'cache-control': 'no-store' });
-      hd.append('set-cookie', `${COOKIE}=${t[role]}; HttpOnly; ${YEAR}`);
-      hd.append('set-cookie', `ssi_role=${role}; ${YEAR}`);
+      const life = role === 'admin' ? YEAR : `Path=/; Max-Age=${secsToWeekEnd()}; Secure; SameSite=Lax`;
+      hd.append('set-cookie', `${COOKIE}=${t[role]}; HttpOnly; ${life}`);
+      hd.append('set-cookie', `ssi_role=${role}; ${life}`);
       return new Response(null, { status: 303, headers: hd });
     }
     await new Promise((r) => setTimeout(r, 800)); // slow down guessing
