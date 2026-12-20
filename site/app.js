@@ -279,13 +279,14 @@ const SCANS = {
   topping: ['New Stage 3', 'Entered Stage 3 (topping) within the last four weeks.'],
   breakdowns: ['Stage 4 breakdowns', 'Moved into Stage 4 in the last two weeks, ranked by volume.'],
   rs_laggards: ['RS laggards', 'Bottom 100 by Mansfield relative strength.'],
+  new_listings: ['New listings', 'Listed in the last 8 months, newest first. Too new for a 30-week MA, so no stage yet; they join the scans once they have 35 weeks of prices.'],
 };
 async function viewScans(which = 'breakouts') {
   const [sc, stocks] = await Promise.all([load('scans.json'), load('stocks.json')]);
   const by = Object.fromEntries(stocks.map((x) => [x.s, x]));
   let minSc = 0; try { minSc = Number(localStorage.getItem('ssi.minsc')) || 0; } catch {}
   const all = (sc[which] || []).map((s) => by[s]).filter(Boolean);
-  const rows = all.filter((x) => (x.sc ?? -1) >= minSc);
+  const rows = minSc ? all.filter((x) => (x.sc ?? -1) >= minSc) : all;
   app.innerHTML = `<h1>Scans</h1><p class="sub">Liquid NSE and BSE stocks only: price ≥ ₹5 and ≥ ₹1 crore average weekly turnover.</p>
   <div class="tabs">${Object.entries(SCANS).map(([k, [n]]) => `<button class="${k === which ? 'on' : ''}" data-k="${k}">${n}<span class="cnt">${sc[k]?.length ?? 0}</span></button>`).join('')}</div>
   <div class="card"><div class="row scanhd"><div><h2>${SCANS[which][0]}</h2><p class="muted" style="margin:-6px 0 0">${SCANS[which][1]}</p></div><div class="spacer"></div>
@@ -372,7 +373,7 @@ async function viewStock(sym) {
           <div class="${scl}x"><div class="muted">Sector</div><b>${x.sec != null ? x.sec + '%' : '–'}</b><span class="badge ${scl}">${sb}</span></div>
           <div class="${band(x.sbp)[1]}x"><div class="muted">Sub-industry</div><b>${x.sbp != null ? x.sbp + '%' : '–'}</b><span class="badge ${band(x.sbp)[1]}">${band(x.sbp)[0]}</span></div>
         </div>
-        <p style="margin:12px 0 0">${esc(sym.replace('^', ''))} has a Trend Score of <b>${sc ?? '–'} out of 10</b>${range ? `, in the ${range} range` : ''}${d ? `, ${d > 0 ? 'up' : 'down'} ${Math.abs(d)} from last week` : ', unchanged from last week'}. It has been in Stage ${x.st} (${STAGE[x.st]}) for ${x.wk} week${x.wk === 1 ? '' : 's'}.</p>
+        <p style="margin:12px 0 0">${esc(sym.replace('^', ''))} has a Trend Score of <b>${sc ?? '–'} out of 10</b>${range ? `, in the ${range} range` : ''}${d ? `, ${d > 0 ? 'up' : 'down'} ${Math.abs(d)} from last week` : ', unchanged from last week'}. ${x.nw ? `Listed ${x.listed}, ${x.nw} week${x.nw === 1 ? '' : 's'} ago; a stage needs 30 weeks of prices.` : `It has been in Stage ${x.st} (${STAGE[x.st]}) for ${x.wk} week${x.wk === 1 ? '' : 's'}.`}</p>
       </div>
       <div class="card stabs" style="margin-top:12px">
         <div class="seg sseg" role="tablist">${[['det', 'Details'], ['wk', 'Weekly'], ['hist', 'Stage history']].map(([k, n]) => `<button type="button" role="tab" data-st="${k}" class="${stockTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>

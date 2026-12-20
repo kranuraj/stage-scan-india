@@ -124,3 +124,14 @@ The same workflow also sends the email alerts, if they are set up.
 
 These raise the bar a lot, but anything a browser shows can, in the end, be read
 by a determined person who has the password.
+
+## Staying up to date
+
+- Every build downloads the current NSE equity list and the latest BSE
+  bhavcopy, so new listings and delistings follow automatically.
+- Stocks with fewer than 35 weeks of prices (recent IPOs) are listed in the
+  **New listings** scan with their chart, but get no stage until a 30-week MA
+  exists; they are kept out of breadth, sector and scan statistics.
+- `.github/workflows/update.yml` rebuilds the site every weekday at 18:47 IST:
+  through `VERCEL_DEPLOY_HOOK` if that secret exists, otherwise by committing
+  `data/last_refresh.txt` to `main`.

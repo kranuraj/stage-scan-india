@@ -1,15 +1,18 @@
 name: Daily update
 
-# Every weekday evening after NSE close:
-#   1. build the data and email watchlist stage-change alerts (if email is set up)
-#   2. trigger the Vercel deploy hook, so Vercel rebuilds and republishes the site
+# Every weekday evening after NSE close, Vercel rebuilds the site from fresh
+# NSE, BSE and Yahoo data (new listings included):
+#   - with a VERCEL_DEPLOY_HOOK secret, by calling the hook;
+#   - without one, by committing data/last_refresh.txt to main, which Vercel
+#     deploys like any other push.
+# If email is set up, it also builds the data here and emails watchlist alerts.
 on:
   schedule:
     - cron: "17 13 * * 1-5"   # 18:47 IST, Monday to Friday
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   update:
@@ -22,9 +25,16 @@ jobs:
       - name: Rebuild site on Vercel
         if: env.HAS_HOOK == 'true'
         run: curl -fsS -X POST "${{ secrets.VERCEL_DEPLOY_HOOK }}" > /dev/null && echo "Vercel rebuild triggered"
-      - name: Warn if the deploy hook is missing
+      - name: Rebuild site by pushing a refresh marker
         if: env.HAS_HOOK != 'true'
-        run: echo "::warning::VERCEL_DEPLOY_HOOK secret is not set, so the site was not refreshed."
+        uses: actions/checkout@v4
+      - if: env.HAS_HOOK != 'true'
+        run: |
+          date -u +"%Y-%m-%dT%H:%MZ" > data/last_refresh.txt
+          git config user.name "stage-scan-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/last_refresh.txt
+          git commit -m "Daily data refresh" && git push
 
       # email alerts need the data built here, so the rest only runs when email is set up
       - uses: actions/checkout@v4

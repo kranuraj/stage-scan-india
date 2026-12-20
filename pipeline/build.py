@@ -259,13 +259,20 @@ def main() -> None:
     print(f"prices: {len(dailies)} stocks")
 
     asof_date = bench_w.index[-1]
-    weeklies, rows = {}, []
+    weeklies, rows, new_rows = {}, [], []
     for sym, d in dailies.items():
         w = analyse(d, bench_w)
-        if len(w) < 35 or w.index[-1] < asof_date - pd.Timedelta(days=14):
-            continue  # too new, or not trading lately
-        weeklies[sym] = w
-        rows.append(stock_row(sym, meta[sym], w))
+        if len(w) < 2 or w.index[-1] < asof_date - pd.Timedelta(days=14):
+            continue  # not trading lately
+        if len(w) < 35:
+            # recent listing: too short for a 30-week MA, so no stage yet; listed
+            # separately and left out of breadth, sector and scan statistics
+            row = stock_row(sym, meta[sym], w)
+            row.update(nw=len(w), listed=d.index[0].strftime("%Y-%m-%d"))
+            new_rows.append(row)
+        else:
+            weeklies[sym] = w
+            rows.append(stock_row(sym, meta[sym], w))
         write(OUT / "stocks" / f"{sym}.json", stock_chart(w, d))
 
     idx_rows = []
@@ -287,6 +294,9 @@ def main() -> None:
     inds = industries(rows, weeklies, bench_w)
     subs = industries(rows, weeklies, bench_w, "subi")
     asof = asof_date.strftime("%Y-%m-%d")
+    sc["new_listings"] = [x["s"] for x in sorted(new_rows, key=lambda x: x["listed"], reverse=True)]
+    print(f"new listings (under 35 weeks): {len(new_rows)}")
+    staged, rows = rows, rows + new_rows
 
     write(OUT / "stocks.json", rows)
     write(OUT / "indices.json", idx_rows)
@@ -294,9 +304,9 @@ def main() -> None:
     write(OUT / "scans.json", sc)
     write(OUT / "industries.json", inds)
     write(OUT / "subindustries.json", subs)
-    write(OUT / "report.json", report(mkt, rows, sc, inds, idx_rows, asof))
+    write(OUT / "report.json", report(mkt, staged, sc, inds, idx_rows, asof))
     # stage changes this week, used for watchlist alerts in the browser
-    write(OUT / "changes.json", [{"s": x["s"], "from": x["pst"], "to": x["st"]} for x in rows if x["wk"] == 1])
+    write(OUT / "changes.json", [{"s": x["s"], "from": x["pst"], "to": x["st"]} for x in staged if x["wk"] == 1])
     write(OUT / "meta.json", {"asof": asof, "built": datetime.now(timezone.utc).isoformat(timespec="minutes"),
                               "count": len(rows)})
     print(f"done: {len(rows)} stocks, {len(inds)} sectors, {len(subs)} sub-industries, as of {asof}")

@@ -166,7 +166,7 @@ def fetch_all(tickers: dict[str, str], workers: int = 8) -> dict[str, pd.DataFra
         futs = {ex.submit(history, t): sym for sym, t in tickers.items()}
         for i, f in enumerate(as_completed(futs), 1):
             df = f.result()
-            if df is not None and len(df) > 60:
+            if df is not None and len(df) >= 5:  # a week of trading is enough to list it
                 out[futs[f]] = df
             if i % 200 == 0:
                 print(f"  fetched {i}/{len(tickers)}")
