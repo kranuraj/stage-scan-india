@@ -358,7 +358,7 @@ async function viewStock(sym) {
   const [rb, rcl] = band(x.rt), [sb, scl] = band(x.sec);
   const hist = ch.t.map((t, i) => ({ t, mrs: ch.mrs[i], sc: ch.sc[i], sub: ch.sub[i], st: ch.st[i] })).slice(-12).reverse();
   app.innerHTML = `
-  <div class="row"><h1>${esc(sym.replace('^', ''))} <span class="ex big">${isIdx ? 'INDEX' : esc(x.ex || 'NSE')}</span> <span class="muted" style="font-weight:400;font-size:16px">${esc(x.n)}</span></h1><div class="spacer"></div>
+  <div class="row"><h1 class="sth"><span>${esc(sym.replace("^", ""))}</span><span class="ex big">${isIdx ? 'INDEX' : esc(x.ex || 'NSE')}</span> <span class="stn">${esc(x.n)}</span></h1><div class="spacer"></div>
     <a class="btn tv" href="${tvUrl(x)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:5px"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Open in TradingView</a>${isIdx ? '' : `<button class="btn star ${wl.has(sym) ? 'on' : ''}" id="wlb" aria-label="${wl.has(sym) ? 'Remove from watchlist' : 'Add to watchlist'}">${wl.has(sym) ? '★' : '☆'}<span> ${wl.has(sym) ? 'In watchlist' : 'Add to watchlist'}</span></button>`}</div>
   <div class="grid split">
     <div>
@@ -539,80 +539,104 @@ async function route() {
 })();
 
 /* ---------- search ---------- */
-const PAGES = [['Market overview', '#/'], ['Sectors', '#/sectors'], ['Sub-industries', '#/sectors/sub'], ['Scans', '#/scans'], ['Screener', '#/screener'], ['Watchlist', '#/watchlist'], ['Weekly report', '#/report']];
+const PAGES = [['Market overview', '#/', 'Breadth, indices, stage distribution'], ['Sectors', '#/sectors', 'Sector stage ranking'], ['Sub-industries', '#/sectors/sub', 'Sub-industry stage ranking'], ['Scans', '#/scans', 'Breakouts, RS leaders and more'], ['Screener', '#/screener', 'Filter every stock'], ['Watchlist', '#/watchlist', 'Your saved stocks'], ['Weekly report', '#/report', 'This week in stages']];
 const SCATS = [['all', 'All'], ['stock', 'Stocks'], ['sector', 'Sectors'], ['subi', 'Sub-industries'], ['scan', 'Scans'], ['page', 'Pages']];
 const RECENT_KEY = 'ssi.recent';
 function initSearch(stocks) {
   const q = $('#q'), form = $('#search');
-  q.removeAttribute('list');
-  const box = document.createElement('div'); box.className = 'sres'; box.hidden = true; form.appendChild(box);
-  let cat = 'all', items = [], sel = 0, sectors = null, subis = null;
+  q.removeAttribute('list'); q.setAttribute('autocomplete', 'off'); q.setAttribute('spellcheck', 'false'); q.setAttribute('enterkeyhint', 'go');
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+  form.insertAdjacentHTML('beforeend', `<kbd class="qk">${isMac ? '⌘K' : 'Ctrl K'}</kbd><button type="button" class="qx" aria-label="Clear search" hidden>×</button>`);
+  const qx = form.querySelector('.qx');
+  const box = document.createElement('div'); box.className = 'sres'; box.hidden = true; box.setAttribute('role', 'listbox'); form.appendChild(box);
+  let cat = 'all', items = [], sel = 0, sectors = [], subis = [], loaded = false;
   const ensure = async () => {
-    if (sectors) return;
+    if (loaded) return; loaded = true;
     const [a, b] = await Promise.all([load('industries.json').catch(() => []), load('subindustries.json').catch(() => [])]);
-    sectors = a.map((x) => ({ n: x.ind, c: x.n, st: x.st })); subis = b.map((x) => ({ n: x.ind, c: x.n, st: x.st, sec: x.sector }));
+    sectors = a.map((x) => ({ n: x.ind, c: x.n, st: x.st, mrs: x.mrs })); subis = b.map((x) => ({ n: x.ind, c: x.n, st: x.st, sec: x.sector, mrs: x.mrs }));
   };
-  const norm = (t) => (t || '').toUpperCase();
-  const scoreText = (t, Q) => { const T = norm(t); if (T === Q) return 0; if (T.startsWith(Q)) return 1; if (T.split(/[\s&()\-.,/]+/).some((w) => w.startsWith(Q))) return 2; if (T.includes(Q)) return 3; return -1; };
+  const U = (t) => (t || '').toUpperCase();
+  const words = (T) => T.split(/[^A-Z0-9]+/).filter(Boolean);
+  // 0 exact, 1 prefix, 2 word prefix, 3 contains, -1 none
+  const m1 = (T, k) => (T === k ? 0 : T.startsWith(k) ? 1 : words(T).some((w) => w.startsWith(k)) ? 2 : T.includes(k) ? 3 : -1);
+  // every query word must hit at least one field; lower total is better
+  const matchAll = (fields, toks) => { let tot = 0; for (const k of toks) { let best = 99; fields.forEach(([T, w]) => { const r = m1(T, k); if (r >= 0) best = Math.min(best, r + w); }); if (best === 99) return -1; tot += best; } return tot; };
+  const hl = (text, toks) => { let h = esc(text); if (!toks.length) return h; const re = new RegExp('(' + toks.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi'); return h.replace(re, '<mark>$1</mark>'); };
   const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; } };
-  const remember = (s) => localStorage.setItem(RECENT_KEY, JSON.stringify([s, ...recent().filter((x) => x !== s)].slice(0, 8)));
+  const remember = (key) => localStorage.setItem(RECENT_KEY, JSON.stringify([key, ...recent().filter((x) => x !== key)].slice(0, 8)));
   const bySym = new Map(stocks.map((x) => [x.s, x]));
-  const stockItem = (x) => ({ t: 'stock', href: link(x.s), sym: x.s, html: `<span class="sr-main"><b>${esc(x.s)}</b>${x.ex === 'BSE' ? ' <span class="ex">BSE</span>' : ''}<span class="sr-sub">${esc(x.n)}</span></span><span class="sr-meta">${badge(x.st, x.sub)}<span class="sr-px">₹${fmt(x.c)}</span>${pct(x.chg)}</span>` });
-  function search(raw) {
-    const Q = norm(raw.trim()); const out = [];
-    if (!Q) {
-      const r = recent().map((s) => bySym.get(s)).filter(Boolean);
-      if (r.length && (cat === 'all' || cat === 'stock')) out.push(['Recent', r.map(stockItem)]);
-      if (cat === 'all' || cat === 'page') out.push(['Pages', PAGES.map(([n, h]) => ({ t: 'page', href: h, html: `<span class="sr-main"><b>${esc(n)}</b></span>` }))]);
-      if (cat === 'scan') out.push(['Scans', Object.entries(SCANS).map(([k, [n, d]]) => ({ t: 'scan', href: `#/scans/${k}`, html: `<span class="sr-main"><b>${esc(n)}</b><span class="sr-sub">${esc(d)}</span></span>` }))]);
-      if (cat === 'sector' && sectors) out.push(['Sectors', sectors.map(grp('sector'))]);
-      if (cat === 'subi' && subis) out.push(['Sub-industries', subis.map(grp('subind'))]);
-      return out;
-    }
-    if (cat === 'all' || cat === 'stock') {
-      const hits = [];
-      for (const x of stocks) {
-        const a = scoreText(x.s, Q), b = scoreText(x.n, Q);
-        const sc = a < 0 ? (b < 0 ? -1 : b + 1) : a;
-        if (sc >= 0) hits.push([sc, -(x.to || 0), x]);
-      }
-      hits.sort((p, r) => p[0] - r[0] || p[1] - r[1]);
-      if (hits.length) out.push(['Stocks', hits.slice(0, cat === 'stock' ? 40 : 8).map((h) => stockItem(h[2])), hits.length]);
-    }
-    const rank = (arr) => arr.map((x) => [scoreText(x.n, Q), x]).filter((p) => p[0] >= 0).sort((p, r) => p[0] - r[0] || r[1].c - p[1].c).map((p) => p[1]);
-    const lim = cat === 'all' ? 5 : 40;
-    if ((cat === 'all' || cat === 'sector') && sectors) { const r = rank(sectors); if (r.length) out.push(['Sectors', r.slice(0, lim).map(grp('sector')), r.length]); }
-    if ((cat === 'all' || cat === 'subi') && subis) { const r = rank(subis); if (r.length) out.push(['Sub-industries', r.slice(0, lim).map(grp('subind')), r.length]); }
-    if (cat === 'all' || cat === 'scan') { const r = Object.entries(SCANS).filter(([k, [n, d]]) => scoreText(n, Q) >= 0 || norm(d).includes(Q)); if (r.length) out.push(['Scans', r.map(([k, [n, d]]) => ({ t: 'scan', href: `#/scans/${k}`, html: `<span class="sr-main"><b>${esc(n)}</b><span class="sr-sub">${esc(d)}</span></span>` }))]); }
-    if (cat === 'all' || cat === 'page') { const r = PAGES.filter(([n]) => scoreText(n, Q) >= 0); if (r.length) out.push(['Pages', r.map(([n, h]) => ({ t: 'page', href: h, html: `<span class="sr-main"><b>${esc(n)}</b></span>` }))]); }
-    return out;
+  const stockIdx = stocks.map((x) => [x, U(x.s), U(x.n), U(x.ind), U(x.subi)]);
+  const popular = [...stocks].sort((a, b) => (b.to || 0) - (a.to || 0)).slice(0, 6);
+  const stockItem = (x, toks = []) => ({ t: 'stock', key: x.s, href: link(x.s), html: `<span class="sr-ic">${badge(x.st, x.sub)}</span><span class="sr-main"><span class="sr-t"><b>${hl(x.s, toks)}</b>${x.ex === 'BSE' ? '<span class="ex">BSE</span>' : ''}<span class="sr-n">${hl(x.n, toks)}</span></span><span class="sr-sub">${esc(x.ind || '')}${x.subi && x.subi !== 'Unclassified' ? ' · ' + esc(x.subi) : ''}</span></span><span class="sr-meta"><span class="sr-px">₹${fmt(x.c)}</span>${pct(x.chg)}</span>` });
+  const grpItem = (kind, toks) => (x) => ({ t: kind, href: `#/${kind}/${encodeURIComponent(x.n)}`, html: `<span class="sr-ic">${badge(x.st)}</span><span class="sr-main"><span class="sr-t"><b>${hl(x.n, toks)}</b></span><span class="sr-sub">${kind === 'subind' ? 'Sub-industry' : 'Sector'}${x.sec && x.sec !== x.n ? ' in ' + esc(x.sec) : ''} · ${x.c} stocks</span></span><span class="sr-meta">${x.mrs != null ? `<span class="muted">RS</span> ${num(x.mrs, 1)}` : ''}</span>` });
+  const icon = (d) => `<span class="sr-ic sr-gl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg></span>`;
+  const scanItem = (toks) => ([k, [n, d]]) => ({ t: 'scan', href: `#/scans/${k}`, html: `${icon('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>')}<span class="sr-main"><span class="sr-t"><b>${hl(n, toks)}</b></span><span class="sr-sub">${esc(d)}</span></span>` });
+  const pageItem = (toks) => ([n, h, d]) => ({ t: 'page', href: h, html: `${icon('<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>')}<span class="sr-main"><span class="sr-t"><b>${hl(n, toks)}</b></span><span class="sr-sub">${esc(d)}</span></span>` });
+  function compute(raw) {
+    const toks = words(U(raw.trim()));
+    const res = { stock: [], sector: [], subi: [], scan: [], page: [] };
+    if (!toks.length) return [res, toks];
+    for (const [x, S, N, I, B] of stockIdx) { const r = matchAll([[S, 0], [N, 1], [I, 4], [B, 4]], toks); if (r >= 0) res.stock.push([r, x]); }
+    res.stock.sort((a, b) => a[0] - b[0] || (b[1].to || 0) - (a[1].to || 0));
+    const rk = (arr) => arr.map((x) => [matchAll([[U(x.n), 0], [U(x.sec), 3]], toks), x]).filter((p) => p[0] >= 0).sort((a, b) => a[0] - b[0] || b[1].c - a[1].c);
+    res.sector = rk(sectors); res.subi = rk(subis);
+    res.scan = Object.entries(SCANS).map((e) => [matchAll([[U(e[1][0]), 0], [U(e[1][1]), 3]], toks), e]).filter((p) => p[0] >= 0).sort((a, b) => a[0] - b[0]);
+    res.page = PAGES.map((e) => [matchAll([[U(e[0]), 0], [U(e[2]), 3]], toks), e]).filter((p) => p[0] >= 0).sort((a, b) => a[0] - b[0]);
+    return [res, toks];
   }
-  function grp(kind) { return (x) => ({ t: kind, href: `#/${kind}/${encodeURIComponent(x.n)}`, html: `<span class="sr-main"><b>${esc(x.n)}</b><span class="sr-sub">${x.sec && x.sec !== x.n ? esc(x.sec) + ' · ' : ''}${x.c} stocks</span></span><span class="sr-meta">${badge(x.st)}</span>` }); }
+  const LABEL = { stock: 'Stocks', sector: 'Sectors', subi: 'Sub-industries', scan: 'Scans', page: 'Pages' };
   function render() {
-    const groups = search(q.value); items = groups.flatMap((g) => g[1]); sel = Math.min(sel, Math.max(0, items.length - 1));
+    const [res, toks] = compute(q.value); const groups = [];
+    const mk = { stock: (p) => stockItem(p[1], toks), sector: (p) => grpItem('sector', toks)(p[1]), subi: (p) => grpItem('subind', toks)(p[1]), scan: (p) => scanItem(toks)(p[1]), page: (p) => pageItem(toks)(p[1]) };
+    if (!toks.length) {
+      const r = recent().map((s) => bySym.get(s)).filter(Boolean);
+      if (cat === 'all' || cat === 'stock') groups.push([r.length ? 'Recent' : 'Most traded this week', (r.length ? r : popular).map((x) => stockItem(x)), 0, null, r.length ? 'clear' : null]);
+      if (cat === 'all' || cat === 'scan') groups.push(['Scans', Object.entries(SCANS).slice(0, cat === 'scan' ? 99 : 4).map(scanItem([])), 0, cat === 'all' ? 'scan' : null]);
+      if (cat === 'all' || cat === 'page') groups.push(['Pages', PAGES.map(pageItem([]))]);
+      if (cat === 'sector') groups.push(['Sectors', sectors.map(grpItem('sector', []))]);
+      if (cat === 'subi') groups.push(['Sub-industries', subis.map(grpItem('subind', []))]);
+    } else {
+      const lim = { stock: 6, sector: 3, subi: 3, scan: 3, page: 2 };
+      for (const k of Object.keys(LABEL)) {
+        if (cat !== 'all' && cat !== k) continue;
+        const arr = res[k]; if (!arr.length) continue;
+        const n = cat === 'all' ? lim[k] : 60;
+        groups.push([LABEL[k], arr.slice(0, n).map(mk[k]), arr.length, arr.length > n && cat === 'all' ? k : null]);
+      }
+    }
+    items = groups.flatMap((g) => g[1]); sel = Math.max(0, Math.min(sel, items.length - 1));
+    const cnt = (k) => (toks.length ? (k === 'all' ? Object.values(res).reduce((a, b) => a + b.length, 0) : res[k].length) : null);
     let i = 0;
-    box.innerHTML = `<div class="sr-cats">${SCATS.map(([k, n]) => `<button type="button" data-c="${k}" class="${k === cat ? 'on' : ''}">${n}</button>`).join('')}</div>
-      <div class="sr-list">${groups.length ? groups.map(([h, arr, total]) => `<div class="sr-h">${h}${total > arr.length ? ` <span>${arr.length} of ${total}</span>` : ''}</div>` + arr.map((it) => `<a class="sr-it${i === sel ? ' sel' : ''}" data-i="${i++}" href="${it.href}">${it.html}</a>`).join('')).join('') : `<div class="sr-empty">No matches for “${esc(q.value)}”</div>`}</div>
-      <div class="sr-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span><span><kbd>/</kbd> search</span></div>`;
+    box.innerHTML = `<div class="sr-cats" role="tablist">${SCATS.map(([k, n]) => { const c = cnt(k); return `<button type="button" role="tab" data-c="${k}" class="${k === cat ? 'on' : ''}${c === 0 ? ' zero' : ''}">${n}${c != null ? `<span>${c > 999 ? '999+' : c}</span>` : ''}</button>`; }).join('')}</div>
+      <div class="sr-list">${groups.length ? groups.map(([h, arr, total, more, clear]) => `<div class="sr-h"><span>${h}</span>${clear ? '<button type="button" class="sr-clr">Clear</button>' : total > arr.length ? `<span>${arr.length} of ${total}</span>` : ''}</div>` + arr.map((it) => `<a class="sr-it${i === sel ? ' sel' : ''}" role="option" data-i="${i++}" href="${it.href}">${it.html}</a>`).join('') + (more ? `<button type="button" class="sr-more" data-c="${more}">Show all ${total} ${LABEL[more].toLowerCase()} →</button>` : '')).join('')
+        : `<div class="sr-empty"><b>No results for “${esc(q.value.trim())}”</b><span>Try a symbol (TCS), a company name (Tata), or a sector (Pharma).</span></div>`}</div>
+      <div class="sr-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>tab</kbd> category</span><span><kbd>esc</kbd> close</span></div>`;
+    qx.hidden = !q.value;
   }
-  const open = async () => { box.hidden = false; document.body.classList.add('searching'); render(); await ensure(); if (!box.hidden) render(); };
-  const close = () => { box.hidden = true; document.body.classList.remove('searching'); };
-  const go = (it) => { if (!it) return; if (it.t === 'stock') remember(it.sym); location.hash = it.href; q.value = ''; close(); q.blur(); };
+  const open = async () => { if (!box.hidden) return; box.hidden = false; form.classList.add('open'); render(); await ensure(); if (!box.hidden) render(); };
+  const close = () => { box.hidden = true; form.classList.remove('open'); };
+  const go = (it) => { if (!it) return; if (it.t === 'stock') remember(it.key); location.hash = it.href; q.value = ''; cat = 'all'; sel = 0; close(); q.blur(); };
+  const moveSel = (d) => { if (!items.length) return; sel = (sel + d + items.length) % items.length; box.querySelectorAll('.sr-it').forEach((a) => a.classList.toggle('sel', +a.dataset.i === sel)); box.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }); };
   q.addEventListener('focus', open);
   q.addEventListener('input', () => { sel = 0; if (box.hidden) open(); else render(); });
   q.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(items.length - 1, sel + 1); render(); box.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, sel - 1); render(); box.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }); }
-    else if (e.key === 'Escape') { close(); q.blur(); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (box.hidden) open(); else moveSel(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); moveSel(-1); }
+    else if (e.key === 'Escape') { if (q.value) { q.value = ''; sel = 0; render(); } else { close(); q.blur(); } }
     else if (e.key === 'Tab' && !box.hidden) { e.preventDefault(); const k = SCATS.findIndex((c) => c[0] === cat); cat = SCATS[(k + (e.shiftKey ? SCATS.length - 1 : 1)) % SCATS.length][0]; sel = 0; render(); }
   });
   form.onsubmit = (e) => { e.preventDefault(); go(items[sel]); };
+  qx.onclick = () => { q.value = ''; sel = 0; render(); q.focus(); };
   box.addEventListener('mousedown', (e) => e.preventDefault());
+  box.addEventListener('mousemove', (e) => { const a = e.target.closest('.sr-it'); if (a && +a.dataset.i !== sel) { sel = +a.dataset.i; box.querySelectorAll('.sr-it').forEach((x) => x.classList.toggle('sel', x === a)); } });
   box.addEventListener('click', (e) => {
-    const c = e.target.closest('[data-c]'); if (c) { cat = c.dataset.c; sel = 0; render(); q.focus(); return; }
+    if (e.target.closest('.sr-clr')) { localStorage.removeItem(RECENT_KEY); render(); return; }
+    const c = e.target.closest('[data-c]'); if (c) { cat = c.dataset.c; sel = 0; render(); box.querySelector('.sr-list').scrollTop = 0; return; }
     const a = e.target.closest('.sr-it'); if (a) { e.preventDefault(); go(items[+a.dataset.i]); }
   });
-  q.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== q) close(); }, 120));
   document.addEventListener('pointerdown', (e) => { if (!box.hidden && !form.contains(e.target)) { close(); q.blur(); } }, true);
-  document.addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); } });
+  window.addEventListener('hashchange', close);
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) { e.preventDefault(); q.focus(); q.select(); }
+  });
 }
