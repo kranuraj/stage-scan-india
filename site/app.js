@@ -49,7 +49,7 @@ function clearCharts() { charts.forEach((c) => c.remove()); charts = []; }
 function mkChart(el, opts = {}) {
   const c = LightweightCharts.createChart(el, {
     autoSize: true,
-    layout: { background: { color: 'transparent' }, textColor: C.muted, fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif', fontSize: 11 },
+    layout: { background: { color: 'transparent' }, textColor: C.muted, fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif', fontSize: 11, attributionLogo: false },
     grid: { vertLines: { color: C.grid }, horzLines: { color: C.grid } },
     rightPriceScale: { borderColor: C.line }, timeScale: { borderColor: C.line },
     crosshair: { mode: 0 },
