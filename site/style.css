@@ -138,7 +138,7 @@ table.hist td,table.hist th{padding:9px 14px}
 #ohlc{color:var(--muted);font-size:12px}
 
 /* ---------- chart grid ---------- */
-.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(360px,calc((100% - 28px) / 3)),1fr));gap:14px}
 .mini{display:block;padding:14px;transition:transform .15s}
 .mini:active{transform:scale(.985)}
 .mini:hover{box-shadow:0 0 0 1.5px var(--accent)}
