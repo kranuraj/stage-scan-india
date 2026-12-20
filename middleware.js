@@ -55,6 +55,7 @@ export default async function middleware(req) {
   const h = req.headers;
   const ua = h.get('user-agent') || '';
   if (url.pathname === '/robots.txt') return pass();
+  if (url.pathname === '/api/refresh') return pass(); // Vercel Cron; the function checks CRON_SECRET itself
   if (!ua || ua.length < 20 || BOTS.test(ua)) return deny('Automated access is not allowed.');
   if (!h.get('accept-language')) return deny('Automated access is not allowed.');
 
