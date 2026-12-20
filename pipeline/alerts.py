@@ -5,7 +5,7 @@ alerted (kept in data/raw/alert_state.json, so a change is mailed once) and
 sends one email listing every change. Optionally also includes the new Stage 2
 breakouts and Stage 4 breakdowns from the scans.
 
-Settings come from environment variables (GitHub Actions secrets):
+Settings come from environment variables (Vercel project or GitHub Actions secrets):
     SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS, ALERT_TO
     ALERT_FROM (default SMTP_USER), ALERT_SCANS ("breakouts,breakdowns" or empty)
     SITE_URL (optional, adds links to stock pages)
@@ -25,8 +25,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "site" / "data"
-STATE = ROOT / "data" / "raw" / "alert_state.json"
-WATCHLIST = ROOT / "watchlist.txt"
+STATE = Path(os.environ.get("ALERT_STATE") or ROOT / "data" / "raw" / "alert_state.json")
+# the owner's synced site watchlists when available (see scripts/alert-store.mjs), else watchlist.txt
+WATCHLIST = Path(os.environ.get("ALERT_WATCHLIST") or ROOT / "watchlist.txt")
 NAMES = {0: "n/a", 1: "Stage 1 Basing", 2: "Stage 2 Advancing", 3: "Stage 3 Topping", 4: "Stage 4 Declining"}
 COLORS = {0: "#8b98a5", 1: "#7aa2c8", 2: "#2fbf71", 3: "#f5a524", 4: "#ef5350"}
 

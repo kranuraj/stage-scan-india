@@ -139,3 +139,13 @@ by a determined person who has the password.
   email alerts) when Actions is available:
   through `VERCEL_DEPLOY_HOOK` if that secret exists, otherwise by committing
   `data/last_refresh.txt` to `main`.
+
+## Email alerts on Vercel
+
+Production builds send the stage-change email when these environment variables
+are set in the Vercel project (Production): `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_USER`, `SMTP_PASS`, `ALERT_TO`, and optionally `ALERT_FROM`,
+`ALERT_SCANS` (e.g. `breakouts,breakdowns`) and `SITE_URL`.
+The watched stocks are the owner's synced site watchlists (sign in with the
+owner password and star stocks); `watchlist.txt` is used if none are saved.
+Alert state is kept in the private Blob store, so each change is mailed once.
