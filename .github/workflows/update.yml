@@ -1,6 +1,6 @@
 name: Daily update
 
-# Every weekday evening after NSE close, Vercel rebuilds the site from fresh
+# Three times during market hours and once after the close, Vercel rebuilds the site from fresh
 # NSE, BSE and Yahoo data (new listings included):
 #   - with a VERCEL_DEPLOY_HOOK secret, by calling the hook;
 #   - without one, by committing data/last_refresh.txt to main, which Vercel
@@ -8,7 +8,11 @@ name: Daily update
 # If email is set up, it also builds the data here and emails watchlist alerts.
 on:
   schedule:
-    - cron: "17 13 * * 1-5"   # 18:47 IST, Monday to Friday
+    # Monday to Friday, India time: three refreshes in market hours, then the final one
+    - cron: "13 5 * * 1-5"    # 10:43 IST
+    - cron: "13 7 * * 1-5"    # 12:43 IST
+    - cron: "13 9 * * 1-5"    # 14:43 IST
+    - cron: "17 13 * * 1-5"   # 18:47 IST, after the close
   workflow_dispatch:
 
 permissions:

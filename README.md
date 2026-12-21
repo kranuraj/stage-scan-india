@@ -90,7 +90,7 @@ The site is hosted on Vercel as the project `stage-scan-india`, at https://stage
 `vercel.json` makes Vercel run the pipeline as its build step and serve `site/`.
 Every push to `main` redeploys.
 
-**Daily refresh:** `.github/workflows/update.yml` runs Monday to Friday at 18:47 IST and calls a Vercel deploy hook, so Vercel rebuilds with the latest prices. To set it up once:
+**Daily refresh:** `.github/workflows/update.yml` runs Monday to Friday at 10:43, 12:43 and 14:43 IST during market hours and at 18:47 IST after the close, and calls a Vercel deploy hook, so Vercel rebuilds with the latest prices. To set it up once:
 
 1. In Vercel, open the project, go to **Settings → Git → Deploy Hooks**, and create a hook named `daily` for branch `main`. Copy its URL.
 2. In GitHub, go to **Settings → Secrets and variables → Actions → New repository secret**. Name it `VERCEL_DEPLOY_HOOK` and paste the URL as its value.
@@ -132,8 +132,8 @@ by a determined person who has the password.
 - Stocks with fewer than 35 weeks of prices (recent IPOs) are listed in the
   **New listings** scan with their chart, but get no stage until a 30-week MA
   exists; they are kept out of breadth, sector and scan statistics.
-- `.github/workflows/update.yml` (GitHub Actions) rebuilds the site every
-  weekday at 18:47 IST. `api/refresh.js` can do the same from Vercel Cron if
+- `.github/workflows/update.yml` (GitHub Actions) rebuilds the site on
+  weekdays at 10:43, 12:43, 14:43 and 18:47 IST (email alerts only on the evening run). `api/refresh.js` can do the same from Vercel Cron if
   a `crons` entry and a `DEPLOY_HOOK_URL` are added; it is switched off now:
   through `VERCEL_DEPLOY_HOOK` if that secret exists, otherwise by committing
   `data/last_refresh.txt` to `main`.
