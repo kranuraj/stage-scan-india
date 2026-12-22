@@ -99,6 +99,31 @@ BSE = "https://www.bseindia.com/download/BhavCopy/Equity"
 BSE_EQUITY_GROUPS = {"A", "B", "T", "X", "XT", "M", "MT", "Z", "MS", "R", "ZP"}
 
 
+# BSE-only ticker -> official daily bars from the bhavcopies, oldest first
+official: dict[str, list[tuple]] = {}
+
+
+def _from_official(ticker: str, old: pd.DataFrame | None) -> pd.DataFrame | None:
+    """Extend cached prices with the official BSE bars, without asking Yahoo (which
+    blocks a server after about 4,000 requests). Every bar's stated previous close
+    must match the bar before it; after a gap, split or bonus it won't, and the
+    caller downloads the history again."""
+    bars = official.get(ticker)
+    if old is None or not bars:
+        return None
+    df = old[old.index < bars[0][0]]
+    if df.empty:
+        return None
+    prev = df["close"].iloc[-1]
+    for _, _, _, _, close, _, before in bars:
+        if not before or abs(before / prev - 1) > 0.01:
+            return None
+        prev = close
+    new = pd.DataFrame([b[1:6] for b in bars], columns=["open", "high", "low", "close", "volume"],
+                       index=pd.DatetimeIndex([b[0] for b in bars]))
+    return pd.concat([df, new])
+
+
 def bse_only(nse_isins: set[str]) -> pd.DataFrame:
     """Shares listed on BSE but not on NSE, matched by ISIN, from the last few BSE bhavcopies.
     A bhavcopy holds only what traded that day, so one file would miss thinly traded shares."""
@@ -113,6 +138,9 @@ def bse_only(nse_isins: set[str]) -> pd.DataFrame:
                 b = pd.read_csv(io.StringIO(r.text))
                 b = b[b["SctySrs"].isin(BSE_EQUITY_GROUPS) & b["ISIN"].str.startswith("INE") & ~b["ISIN"].isin(nse_isins)]
                 print(f"BSE bhavcopy {day:%Y-%m-%d}: {len(b)} BSE-only shares")
+                for x in b.itertuples():
+                    official.setdefault(x.TckrSymb.strip() + ".BO", []).insert(
+                        0, (day, x.OpnPric, x.HghPric, x.LwPric, x.ClsPric, x.TtlTradgVol, x.PrvsClsgPric))
                 got.append(b)
                 if len(got) == 5:
                     break
@@ -199,6 +227,10 @@ def history(ticker: str, years: int = 6) -> pd.DataFrame | None:
     path = RAW / f"{ticker.replace('^', '_')}.parquet"
     old = pd.read_parquet(path) if path.exists() else None
     if old is not None and len(old):
+        df = _from_official(ticker, old)
+        if df is not None:
+            df.to_parquet(path)
+            return df
         age = (pd.Timestamp.today().normalize() - old.index[-1]).days
         new = _yahoo(ticker, "3mo" if age < 60 else f"{years}y")
         if new is None:
