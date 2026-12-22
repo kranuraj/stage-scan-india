@@ -8,6 +8,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import multiprocessing
+import os
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -34,6 +37,40 @@ def r(x, n=2):
 def write(path: Path, obj) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, separators=(",", ":")))
+
+
+def pack(rows: list[dict]) -> dict:
+    """Columns instead of repeated keys: about a third smaller to download.
+    unpack() in alerts.py and app.js turns it back into rows."""
+    ks = [k for k in dict.fromkeys(k for x in rows for k in x) if k not in ("perf", "pst", "mrs_prev", "code")]
+    return {"k": ks, "c": [[x.get(k) for x in rows] for k in ks]}
+
+
+def split_charts(groups: list[dict], kind: str) -> list[dict]:
+    """Charts go in one file per group, read only when that group is opened."""
+    out = []
+    for i, g in enumerate(groups):
+        write(OUT / "groups" / f"{kind}{i}.json", g["chart"])
+        out.append({k: v for k, v in g.items() if k != "chart"} | {"f": f"{kind}{i}"})
+    return out
+
+
+KEEP = ["close", "high", "low", "ma30", "hi52", "lo52", "stage"]  # what breadth and sectors need
+
+
+def one_stock(sym, meta, d, bench_w):
+    """Runs in a worker process: analyse one stock and write its chart file."""
+    w = analyse(d, bench_w)
+    if len(w) < 2 or w.index[-1] < bench_w.index[-1] - pd.Timedelta(days=14):
+        return sym, None, None  # not trading lately
+    row = stock_row(sym, meta, w)
+    write(OUT / "stocks" / f"{sym}.json", stock_chart(w, d))
+    if len(w) < 35:
+        # recent listing: too short for a 30-week MA, so no stage yet; listed
+        # separately and left out of breadth, sector and scan statistics
+        row.update(nw=len(w), listed=d.index[0].strftime("%Y-%m-%d"))
+        return sym, row, None
+    return sym, row, w[KEEP]
 
 
 def stock_row(sym, meta, w) -> dict:
@@ -255,25 +292,23 @@ def main() -> None:
 
     idx_daily = {t: fetch.history(t) for t in fetch.INDICES}
     bench_w = weekly(idx_daily[fetch.BENCHMARK])["close"]
-    dailies = fetch.fetch_all(dict(zip(uni["symbol"], uni["ticker"])))
-    print(f"prices: {len(dailies)} stocks")
-
     asof_date = bench_w.index[-1]
+    # analysis runs in worker processes while the downloads are still going
+    jobs = []
+    with ProcessPoolExecutor(os.cpu_count(), mp_context=multiprocessing.get_context("spawn")) as pool:
+        dailies = fetch.fetch_all(dict(zip(uni["symbol"], uni["ticker"])),
+                                  on_data=lambda s, d: jobs.append(pool.submit(one_stock, s, meta[s], d, bench_w)))
+        print(f"prices: {len(dailies)} of {len(uni)} stocks", flush=True)
+        done = [j.result() for j in jobs]
     weeklies, rows, new_rows = {}, [], []
-    for sym, d in dailies.items():
-        w = analyse(d, bench_w)
-        if len(w) < 2 or w.index[-1] < asof_date - pd.Timedelta(days=14):
-            continue  # not trading lately
-        if len(w) < 35:
-            # recent listing: too short for a 30-week MA, so no stage yet; listed
-            # separately and left out of breadth, sector and scan statistics
-            row = stock_row(sym, meta[sym], w)
-            row.update(nw=len(w), listed=d.index[0].strftime("%Y-%m-%d"))
-            new_rows.append(row)
-        else:
+    for sym, row, w in sorted(done, key=lambda x: x[0]):
+        if w is not None:
             weeklies[sym] = w
-            rows.append(stock_row(sym, meta[sym], w))
-        write(OUT / "stocks" / f"{sym}.json", stock_chart(w, d))
+            rows.append(row)
+        elif row:
+            new_rows.append(row)
+    # the day most stocks have prices up to, shown in the site footer
+    prices_to = pd.Series([d.index[-1] for d in dailies.values()]).mode().iloc[-1]
 
     idx_rows = []
     for t, name in fetch.INDICES.items():
@@ -298,18 +333,18 @@ def main() -> None:
     print(f"new listings (under 35 weeks): {len(new_rows)}")
     staged, rows = rows, rows + new_rows
 
-    write(OUT / "stocks.json", rows)
+    write(OUT / "stocks.json", pack(rows))
     write(OUT / "indices.json", idx_rows)
     write(OUT / "breadth.json", b | {"market": mkt})
     write(OUT / "scans.json", sc)
-    write(OUT / "industries.json", inds)
-    write(OUT / "subindustries.json", subs)
+    write(OUT / "industries.json", split_charts(inds, "ind"))
+    write(OUT / "subindustries.json", split_charts(subs, "sub"))
     write(OUT / "report.json", report(mkt, staged, sc, inds, idx_rows, asof))
     # stage changes this week, used for watchlist alerts in the browser
     write(OUT / "changes.json", [{"s": x["s"], "from": x["pst"], "to": x["st"]} for x in staged if x["wk"] == 1])
     write(OUT / "meta.json", {"asof": asof, "built": datetime.now(timezone.utc).isoformat(timespec="minutes"),
-                              "count": len(rows)})
-    print(f"done: {len(rows)} stocks, {len(inds)} sectors, {len(subs)} sub-industries, as of {asof}")
+                              "count": len(rows), "prices_to": prices_to.strftime("%Y-%m-%d")})
+    print(f"done: {len(rows)} stocks, {len(inds)} sectors, {len(subs)} sub-industries, week ending {asof}, prices to {prices_to:%Y-%m-%d}")
 
 
 if __name__ == "__main__":

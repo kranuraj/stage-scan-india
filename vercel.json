@@ -57,6 +57,50 @@
           "key": "Vary",
           "value": "Sec-Fetch-Dest, Sec-Fetch-Mode"
         }
+      ],
+      "missing": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ]
+    },
+    {
+      "source": "/data/(.*)",
+      "has": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, max-age=31536000, immutable"
+        },
+        {
+          "key": "Vary",
+          "value": "Sec-Fetch-Dest, Sec-Fetch-Mode"
+        }
+      ]
+    },
+    {
+      "source": "/(app\\.js|style\\.css|theme\\.js|vendor/.*)",
+      "has": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, max-age=31536000, immutable"
+        },
+        {
+          "key": "Vary",
+          "value": "Sec-Fetch-Dest, Sec-Fetch-Mode"
+        }
       ]
     }
   ]

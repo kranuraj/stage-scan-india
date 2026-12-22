@@ -1,3 +1,4 @@
+[hidden]{display:none!important} /* a class that sets display must not bring a hidden element back */
 /* Stage Scan India: iOS-style design.
    Apple system colours and fonts, frosted "glass" bars, inset grouped cards.
    Light by default; dark via the theme button. */

@@ -2,7 +2,18 @@
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
 const cache = {};
-const load = (f) => (cache[f] ??= fetch(`data/${f}`).then((r) => { if (!r.ok) throw new Error(f); return r.json(); }));
+// the build number in the address lets browsers keep files for good and still get every update at once
+const BUILD = $('meta[name=build]')?.content || '';
+const unpack = (p) => p.c[0].map((_, i) => Object.fromEntries(p.k.map((k, j) => [k, p.c[j][i]])));
+const load = (f) => (cache[f] ??= fetch(`data/${f}${BUILD ? '?v=' + BUILD : ''}`).then(async (r) => {
+  if (!r.ok) { await checkSignIn(); throw new Error(f); }
+  const j = await r.json(); return f === 'stocks.json' ? unpack(j) : j;
+}).catch((e) => { delete cache[f]; throw e; })); // a failed download is tried again next time
+// signed out while the page was open (weekly sign-out): reload to show the sign-in page
+async function checkSignIn() { const r = await fetch('./', { cache: 'no-store' }).catch(() => null); if (r?.status === 401) { location.reload(); await new Promise(() => {}); } }
+// for views: if the reader has moved to another page meanwhile, the late answer is dropped
+let nav = 0;
+const need = (f) => { const n = nav; const live = (fn) => (x) => (n === nav ? fn(x) : new Promise(() => {})); return load(f).then(live((x) => x), live((e) => { throw e; })); };
 // Apple system colours, dark and light; charts follow the phone's appearance setting
 const THEMES = {
   dark: { s1: '#5E5CE6', s2: '#30D158', s3: '#FF9F0A', s4: '#FF453A', accent: '#0A84FF', ma40: '#BF5AF2', text: '#FFFFFF', muted: '#8E8E93', line: 'rgba(84,84,88,.55)', grid: 'rgba(84,84,88,.22)', tint: 0.15, bg: { 1: 'rgba(100,160,255,.10)', 2: 'rgba(48,209,88,.10)', 3: 'rgba(255,170,40,.11)', 4: 'rgba(255,69,58,.11)' } },
@@ -43,11 +54,12 @@ const tvUrl = (x) => `https://www.tradingview.com/chart/?symbol=${encodeURICompo
 const band = (v) => (v == null ? ['–', 'b0'] : v >= 60 ? ['STRONG', 'b2'] : v >= 40 ? ['NEUTRAL', 'b1'] : ['WEAK', 'b4']);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const link = (s) => `#/stock/${encodeURIComponent(s)}`;
-const file = (s) => s.replace('^', '_');
+const file = (s) => encodeURIComponent(s.replace('^', '_'));
 
 const WL_KEY = 'ssi.watchlists', SEEN_KEY = 'ssi.seen';
 const wl = {
-  all: () => JSON.parse(localStorage.getItem(WL_KEY) || '{"Main":[]}'),
+  valid: (o) => !!o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).length > 0 && Object.values(o).every((l) => Array.isArray(l) && l.every((x) => typeof x === 'string')),
+  all() { try { const o = JSON.parse(localStorage.getItem(WL_KEY)); if (wl.valid(o)) return o; } catch {} return { Main: [] }; },
   save: (o) => localStorage.setItem(WL_KEY, JSON.stringify(o)),
   has: (s) => Object.values(wl.all()).some((l) => l.includes(s)),
   toggle(s, list = 'Main') {
@@ -142,7 +154,7 @@ const STOCK_COLS = [
 
 /* ---------- views ---------- */
 async function viewMarket() {
-  const [b, idx] = await Promise.all([load('breadth.json'), load('indices.json')]);
+  const [b, idx] = await Promise.all([need('breadth.json'), need('indices.json')]);
   const m = b.market, L = b.t.length - 1;
   const s = (k) => b[k][L] ?? 0;
   app.innerHTML = `
@@ -192,7 +204,7 @@ async function viewMarket() {
 
 async function viewSectors(mode) {
   const sub = mode === 'sub';
-  const groups = await load(sub ? 'subindustries.json' : 'industries.json');
+  const groups = await need(sub ? 'subindustries.json' : 'industries.json');
   app.innerHTML = `<h1>${sub ? 'Sub-industries' : 'Sectors'}</h1><p class="sub">Equal-weight index of each ${sub ? 'sub-industry (3 or more stocks)' : 'NSE sector'}, staged and ranked by relative strength against the Nifty 500.</p>
   <div class="tabs"><button class="${sub ? '' : 'on'}" data-v="">Sectors</button><button class="${sub ? 'on' : ''}" data-v="sub">Sub-industries <span class="muted">${sub ? groups.length : ''}</span></button></div>
   <div class="card" data-kind="${sub ? 'sub' : 'ind'}">${table(groups, [
@@ -212,15 +224,15 @@ async function viewSectors(mode) {
 }
 
 async function viewSector(name, sub = false) {
-  const [inds, stocks] = await Promise.all([load(sub ? 'subindustries.json' : 'industries.json'), load('stocks.json')]);
+  const [inds, stocks] = await Promise.all([need(sub ? 'subindustries.json' : 'industries.json'), need('stocks.json')]);
   const ind = inds.find((x) => x.ind === name);
   if (!ind) { app.innerHTML = '<p class="pad">Not found.</p>'; return; }
+  const ch = await need(`groups/${ind.f}.json`);
   const rows = stocks.filter((x) => (sub ? x.subi : x.ind) === name);
   app.innerHTML = `<a href="${sub ? '#/sectors/sub' : '#/sectors'}" class="muted">← ${sub ? 'Sub-industries' : 'Sectors'}</a><h1>${esc(name)} ${badge(ind.st)}</h1>
   <p class="sub">${ind.n} stocks · Stage ${ind.st} (${STAGE[ind.st]}) for ${ind.wk} weeks · Mansfield RS ${fmt(ind.mrs, 1)}</p>
   <div class="card"><div class="chart" id="sc"></div><div class="chart short" id="sr"></div></div>
   <div class="card" style="margin-top:16px">${table(rows, STOCK_COLS.filter((c) => c.k !== 'ind'), { sort: 'mrs' })}</div>`;
-  const ch = ind.chart;
   const a = mkChart($('#sc'));
   a.addLineSeries({ color: C.text, lineWidth: 2 }).setData(series(ch.t, ch.c));
   a.addLineSeries({ color: C.accent, lineWidth: 2 }).setData(series(ch.t, ch.ma));
@@ -237,7 +249,7 @@ function results(rows, opts) {
     const mb = el.querySelector('[data-mono]'); if (mb) mb.onclick = () => { mono = !mono; setPref('ssi.mono', mono); route(); };
     el.querySelector('[data-csv]').onclick = () => {
       const keys = ['s', 'n', 'ind', 'sub', 'wk', 'sc', 'rt', 'c', 'chg', 'chg4', 'chg52', 'dma', 'mrs', 'vr', 'off_hi', 'to'];
-      const csv = [keys.join(','), ...rows.map((r) => keys.map((k) => JSON.stringify(r[k] ?? '')).join(','))].join('\n');
+      const csv = [keys.join(','), ...rows.map((r) => keys.map((k) => `"${String(r[k] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'stage-scan.csv'; a.click();
     };
     if (resultView === 'charts') gridCharts(el, rows.slice(0, 60));
@@ -253,7 +265,7 @@ function results(rows, opts) {
 async function gridCharts(el, rows) {
   const io = new IntersectionObserver((ents) => ents.forEach(async (e) => {
     if (!e.isIntersecting) return; io.unobserve(e.target);
-    const s = e.target.dataset.s, d = await load(`stocks/${file(s)}.json`).catch(() => null); if (!d) return;
+    const s = e.target.dataset.s, d = await need(`stocks/${file(s)}.json`).catch(() => null); if (!d) return;
     const n = 60, t = d.t.slice(-n);
     const c = mkChart(e.target.querySelector('.mchart'), { handleScroll: false, handleScale: false, timeScale: { borderColor: C.line }, rightPriceScale: { borderColor: C.line } });
     c.addCandlestickSeries({ ...candleStyle(), priceLineVisible: false })
@@ -282,7 +294,7 @@ const SCANS = {
   new_listings: ['New listings', 'Listed in the last 8 months, newest first. Too new for a 30-week MA, so no stage yet; they join the scans once they have 35 weeks of prices.'],
 };
 async function viewScans(which = 'breakouts') {
-  const [sc, stocks] = await Promise.all([load('scans.json'), load('stocks.json')]);
+  const [sc, stocks] = await Promise.all([need('scans.json'), need('stocks.json')]);
   const by = Object.fromEntries(stocks.map((x) => [x.s, x]));
   let minSc = 0; try { minSc = Number(localStorage.getItem('ssi.minsc')) || 0; } catch {}
   const all = (sc[which] || []).map((s) => by[s]).filter(Boolean);
@@ -297,7 +309,7 @@ async function viewScans(which = 'breakouts') {
 }
 
 async function viewScreener() {
-  const stocks = await load('stocks.json');
+  const stocks = await need('stocks.json');
   const inds = [...new Set(stocks.map((x) => x.ind))].sort();
   const subs = [...new Set(stocks.map((x) => x.subi).filter(Boolean))].sort();
   const saved = JSON.parse(localStorage.getItem('ssi.screener') || '{}');
@@ -351,7 +363,7 @@ let showBg = (() => { try { return localStorage.getItem('ssi.bg') !== '0'; } cat
 let showMa40 = (() => { try { return localStorage.getItem('ssi.ma40') === '1'; } catch { return false; } })();
 async function viewStock(sym) {
   const isIdx = sym.startsWith('^');
-  const [list, ch] = await Promise.all([load(isIdx ? 'indices.json' : 'stocks.json'), load(`stocks/${file(sym)}.json`).catch(() => null)]);
+  const [list, ch] = await Promise.all([need(isIdx ? 'indices.json' : 'stocks.json'), need(`stocks/${file(sym)}.json`).catch(() => null)]);
   const x = list.find((r) => r.s === sym);
   if (!x || !ch) { app.innerHTML = `<p class="pad">No data for ${esc(sym)}.</p>`; return; }
   const runs = [];
@@ -373,7 +385,7 @@ async function viewStock(sym) {
           <div class="${scl}x"><div class="muted">Sector</div><b>${x.sec != null ? x.sec + '%' : '–'}</b><span class="badge ${scl}">${sb}</span></div>
           <div class="${band(x.sbp)[1]}x"><div class="muted">Sub-industry</div><b>${x.sbp != null ? x.sbp + '%' : '–'}</b><span class="badge ${band(x.sbp)[1]}">${band(x.sbp)[0]}</span></div>
         </div>
-        <p style="margin:12px 0 0">${esc(sym.replace('^', ''))} has a Trend Score of <b>${sc ?? '–'} out of 10</b>${range ? `, in the ${range} range` : ''}${d ? `, ${d > 0 ? 'up' : 'down'} ${Math.abs(d)} from last week` : ', unchanged from last week'}. ${x.nw ? `Listed ${x.listed}, ${x.nw} week${x.nw === 1 ? '' : 's'} ago; a stage needs 30 weeks of prices.` : `It has been in Stage ${x.st} (${STAGE[x.st]}) for ${x.wk} week${x.wk === 1 ? '' : 's'}.`}</p>
+        <p style="margin:12px 0 0">${esc(sym.replace('^', ''))} has a Trend Score of <b>${sc ?? '–'} out of 10</b>${range ? `, in the ${range} range` : ''}${d ? `, ${d > 0 ? 'up' : 'down'} ${Math.abs(d)} from last week` : ', unchanged from last week'}. ${x.nw ? `Listed ${x.listed}, ${x.nw} week${x.nw === 1 ? '' : 's'} ago; a stage needs 35 weeks of prices.` : `It has been in Stage ${x.st} (${STAGE[x.st]}) for ${x.wk} week${x.wk === 1 ? '' : 's'}.`}</p>
       </div>
       <div class="card stabs" style="margin-top:12px">
         <div class="seg sseg" role="tablist">${[['det', 'Details'], ['wk', 'Weekly'], ['hist', 'Stage history']].map(([k, n]) => `<button type="button" role="tab" data-st="${k}" class="${stockTab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -500,7 +512,7 @@ function viewHelp() {
     ${pt('<b>2A</b>: the first 6 weeks of Stage 2, the early part of an advance.')}
     ${pt('<b>2B</b>: a late Stage 2, more than 25% above the 30W MA or over 40 weeks old.')}
     ${pt('<b>4A</b>: the first 6 weeks of Stage 4. <b>4B</b>: a decline older than 30 weeks.')}
-    ${pt('<b>–</b>: not enough history yet. A stage needs 30 weeks of prices; recent listings are in the <a href="#/scans/new_listings">New listings</a> scan.')}
+    ${pt('<b>–</b>: not enough history yet. A stage needs 35 weeks of prices (30 for the average, 5 for its slope); recent listings are in the <a href="#/scans/new_listings">New listings</a> scan.')}
   </ul></div>
 
   <div class="card"><h2>Mansfield Relative Strength (RS)</h2>
@@ -551,7 +563,7 @@ function viewHelp() {
 }
 
 async function viewWatchlist() {
-  const [stocks, changes] = await Promise.all([load('stocks.json'), load('changes.json')]);
+  const [stocks, changes] = await Promise.all([need('stocks.json'), need('changes.json')]);
   const by = Object.fromEntries(stocks.map((x) => [x.s, x]));
   const lists = wl.all();
   const names = Object.keys(lists);
@@ -559,7 +571,7 @@ async function viewWatchlist() {
   if (!lists[cur]) cur = names[0];
   const syms = lists[cur];
   const alerts = changes.filter((c) => Object.values(lists).flat().includes(c.s));
-  localStorage.setItem(SEEN_KEY, (await load('meta.json')).asof);
+  localStorage.setItem(SEEN_KEY, (await need('meta.json')).asof);
   $('#alertdot').hidden = true; $('#alertdot2').hidden = true;
   app.innerHTML = `<h1>Watchlists</h1><p class="sub">Saved in this browser. Stage changes this week show as alerts.</p>
   ${alerts.length ? `<div class="alert"><b>Stage changes this week:</b> ${alerts.map((a) => `<a href="${link(a.s)}"><b>${esc(a.s)}</b></a> ${badge(a.from)} → ${badge(a.to)}`).join(' &nbsp; ')}</div>` : ''}
@@ -567,7 +579,7 @@ async function viewWatchlist() {
     <button class="btn" id="newl">+ New list</button>${names.length > 1 ? '<button class="btn" id="dell">Delete list</button>' : ''}
     <div class="spacer"></div><input id="addsym" placeholder="Add symbol…" list="symlist"><button class="btn" id="addb">Add</button>
     <button class="btn" id="cpy" title="For watchlist.txt in the repo (email alerts)">Copy symbols</button><button class="btn" id="exp">Export</button><button class="btn" id="imp">Import</button></div>
-  <div class="card">${syms.length ? table(syms.map((s) => by[s]).filter(Boolean), [...STOCK_COLS, { k: 's', label: '', cls: 'l', fmt: (v) => `<a href="#" data-rm="${esc(v)}" class="muted">✕</a>` }], { sort: 'mrs' }) : '<p class="muted">No stocks yet. Add one above, or use ☆ on any stock page.</p>'}</div>`;
+  <div class="card wlc">${syms.length ? table(syms.map((s) => by[s]).filter(Boolean), [...STOCK_COLS, { k: 's', label: '', cls: 'l', fmt: (v) => `<a href="#" data-rm="${esc(v)}" class="muted">✕</a>` }], { sort: 'mrs' }) : '<p class="muted">No stocks yet. Add one above, or use ☆ on any stock page.</p>'}</div>`;
   app.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => { sessionStorage.setItem('ssi.curlist', b.dataset.n); route(); }));
   $('#newl').onclick = () => { const n = prompt('List name'); if (n) { const o = wl.all(); o[n] ??= []; wl.save(o); sessionStorage.setItem('ssi.curlist', n); route(); } };
   const dl = $('#dell'); if (dl) dl.onclick = () => { if (confirm(`Delete "${cur}"?`)) { const o = wl.all(); delete o[cur]; wl.save(o); sessionStorage.removeItem('ssi.curlist'); route(); } };
@@ -575,12 +587,14 @@ async function viewWatchlist() {
   $('#addb').onclick = add; $('#addsym').onkeydown = (e) => e.key === 'Enter' && add();
   $('#cpy').onclick = () => navigator.clipboard.writeText(syms.join('\n')).then(() => alert('Symbols copied. Paste them into watchlist.txt in the repo to get email alerts.'));
   $('#exp').onclick = () => navigator.clipboard.writeText(JSON.stringify(wl.all())).then(() => alert('Watchlists copied to clipboard.'));
-  $('#imp').onclick = () => { const t = prompt('Paste exported watchlists'); try { if (t) { wl.save(JSON.parse(t)); route(); } } catch { alert('That is not a valid export.'); } };
-  app.addEventListener('click', (e) => { const rm = e.target.closest('[data-rm]'); if (rm) { e.preventDefault(); e.stopPropagation(); wl.toggle(rm.dataset.rm, cur); route(); } }, { capture: true, once: false });
+  $('#imp').onclick = () => { const t = prompt('Paste exported watchlists'); try { if (t) { const o = JSON.parse(t); if (!wl.valid(o)) throw 0; wl.save(o); route(); } } catch { alert('That is not a valid export.'); } };
+  $('#symlist').innerHTML ||= stocks.map((x) => `<option value="${esc(x.s)}">${esc(x.n)}</option>`).join('');
+  // on this view's own card, so handlers don't pile up with every visit
+  $('.wlc').addEventListener('click', (e) => { const rm = e.target.closest('[data-rm]'); if (rm) { e.preventDefault(); e.stopPropagation(); wl.toggle(rm.dataset.rm, cur); route(); } }, true);
 }
 
 async function viewReport() {
-  const [rep, stocks] = await Promise.all([load('report.json'), load('stocks.json')]);
+  const [rep, stocks] = await Promise.all([need('report.json'), need('stocks.json')]);
   const by = Object.fromEntries(stocks.map((x) => [x.s, x]));
   const cols = STOCK_COLS.filter((c) => ['s', 'n', 'ind', 'st', 'c', 'chg', 'mrs', 'vr'].includes(c.k));
   const sec = (title, list) => `<div class="card"><h2>${title}</h2>${table(list.map((s) => by[s]).filter(Boolean), cols, { sort: 'mrs' })}</div>`;
@@ -591,19 +605,36 @@ async function viewReport() {
 }
 
 /* ---------- router ---------- */
+let lastHash = null;
 async function route() {
+  const n = ++nav;
   clearCharts();
   const [, page = '', arg] = location.hash.split('/');
-  const a = arg && decodeURIComponent(arg);
+  let a = arg; try { a = arg && decodeURIComponent(arg); } catch {}
   document.querySelectorAll('nav a').forEach((n) => n.classList.toggle('on', n.getAttribute('href') === `#/${page}` || (['sector', 'subind'].includes(page) && n.getAttribute('href') === '#/sectors')));
   try {
     await ({ '': viewMarket, sectors: () => viewSectors(a), sector: () => viewSector(a), subind: () => viewSector(a, true), scans: () => viewScans(a), screener: viewScreener,
       stock: () => viewStock(a), watchlist: viewWatchlist, report: viewReport, help: viewHelp }[page] || viewMarket)();
   } catch (e) {
+    if (n !== nav) return;
     console.error(e);
-    app.innerHTML = `<p class="pad">Could not load data (${esc(e.message)}). Run <code>python pipeline/build.py</code> first.</p>`;
+    app.innerHTML = '<div class="pad"><p>This page could not load. Check your connection and try again.</p><button class="btn" id="retry">Try again</button></div>';
+    $('#retry').onclick = route;
   }
-  scrollTo(0, 0);
+  if (n === nav && location.hash !== lastHash) scrollTo(0, 0); // stay put when only an option changed
+  lastHash = location.hash;
+}
+
+const day = (d) => new Date(d + 'T00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+// a tab left open picks up new data when the reader comes back to it
+function watchForUpdates(built) {
+  let seen = Date.now();
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || Date.now() - seen < 15 * 60e3) return;
+    seen = Date.now();
+    const m = await fetch('data/meta.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : checkSignIn())).catch(() => null);
+    if (m && m.built !== built) location.reload();
+  });
 }
 
 (async function init() {
@@ -612,8 +643,8 @@ async function route() {
   ownerSync();
   try {
     const [meta, stocks, changes] = await Promise.all([load('meta.json'), load('stocks.json'), load('changes.json')]);
-    $('#asof').textContent = `week ending ${meta.asof} · ${meta.count} stocks`;
-    $('#symlist').innerHTML = stocks.map((x) => `<option value="${esc(x.s)}">${esc(x.n)}</option>`).join('');
+    $('#asof').textContent = `prices to ${day(meta.prices_to || meta.asof)} · updated ${new Date(meta.built).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })} IST · ${meta.count} stocks`;
+    watchForUpdates(meta.built);
     const mine = Object.values(wl.all()).flat();
     $('#alertdot2').hidden = $('#alertdot').hidden = !(localStorage.getItem(SEEN_KEY) !== meta.asof && changes.some((c) => mine.includes(c.s)));
     initSearch(stocks);

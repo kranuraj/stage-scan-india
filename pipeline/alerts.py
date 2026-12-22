@@ -32,6 +32,11 @@ NAMES = {0: "n/a", 1: "Stage 1 Basing", 2: "Stage 2 Advancing", 3: "Stage 3 Topp
 COLORS = {0: "#8b98a5", 1: "#7aa2c8", 2: "#2fbf71", 3: "#f5a524", 4: "#ef5350"}
 
 
+def unpack(p) -> list[dict]:
+    """stocks.json is stored by column (see pack() in build.py)."""
+    return [dict(zip(p["k"], v)) for v in zip(*p["c"])]
+
+
 def read_watchlist() -> list[str]:
     if not WATCHLIST.exists():
         return []
@@ -119,7 +124,7 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
 
-    rows = {x["s"]: x for x in json.loads((DATA / "stocks.json").read_text())}
+    rows = {x["s"]: x for x in unpack(json.loads((DATA / "stocks.json").read_text()))}
     asof = json.loads((DATA / "meta.json").read_text())["asof"]
     watch = read_watchlist()
     unknown = [s for s in watch if s not in rows]

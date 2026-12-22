@@ -73,7 +73,7 @@ If the secrets aren't set, the step is skipped.
 - Sectors: NSE index constituent files (Total Market and Microcap 250).
 - Sub-industries: Yahoo Finance's industry for each symbol, saved in `data/classification.csv` (committed, so builds only look up new symbols).
   Stocks outside NSE's index files get the NSE sector most common among stocks in the same sub-industry.
-- Prices: Yahoo Finance (`SYMBOL.NS`), cached in `data/raw/`. Only the newest data is fetched after the first run.
+- Prices: Yahoo Finance (`SYMBOL.NS`, `SYMBOL.BO`), cached in `data/raw/`, or on Vercel in `node_modules/.cache/stage-scan`, which Vercel keeps between builds. Only the newest data is fetched after the first run, and a stock Yahoo refuses to serve keeps its last known prices.
 
 ## Run locally
 
@@ -133,7 +133,7 @@ by a determined person who has the password.
   **New listings** scan with their chart, but get no stage until a 30-week MA
   exists; they are kept out of breadth, sector and scan statistics.
 - `.github/workflows/update.yml` (GitHub Actions) rebuilds the site on
-  weekdays at 10:43, 12:43, 14:43 and 18:47 IST (email alerts only on the evening run). `api/refresh.js` can do the same from Vercel Cron if
+  weekdays at 10:43, 12:43, 14:43 and 18:47 IST (email alerts only outside market hours, so in practice the evening run). `api/refresh.js` can do the same from Vercel Cron if
   a `crons` entry and a `DEPLOY_HOOK_URL` are added; it is switched off now:
   through `VERCEL_DEPLOY_HOOK` if that secret exists, otherwise by committing
   `data/last_refresh.txt` to `main`.

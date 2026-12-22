@@ -6,6 +6,8 @@ parquet, so later runs only fetch the most recent weeks.
 from __future__ import annotations
 
 import io
+import os
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -14,7 +16,8 @@ import pandas as pd
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
-RAW = ROOT / "data" / "raw"
+# PRICE_CACHE points at a folder that survives between builds (see build.sh)
+RAW = Path(os.environ.get("PRICE_CACHE") or ROOT / "data" / "raw")
 UA = {"User-Agent": "Mozilla/5.0 (stage-scan-india)"}
 NSE = "https://nsearchives.nseindia.com"
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/"
@@ -42,14 +45,47 @@ SECTOR_LISTS = [
 ]
 
 
-def _get(url: str, tries: int = 4) -> requests.Response:
+PER_SECOND = 20  # Yahoo answers 429 to faster bursts
+_local, _pace = threading.local(), threading.Lock()
+_next = 0.0
+refused = 0  # how many times Yahoo said "too many requests"
+
+
+def _wait_turn() -> None:
+    """Space requests out evenly across all threads."""
+    global _next
+    with _pace:
+        at = max(_next, time.monotonic())
+        _next = at + 1 / PER_SECOND
+    time.sleep(max(0.0, at - time.monotonic()))
+
+
+def _hold(seconds: float) -> None:
+    """After a 429 every thread waits, not only the one that was refused."""
+    global _next
+    with _pace:
+        _next = max(_next, time.monotonic() + seconds)
+
+
+def _get(url: str, tries: int = 6) -> requests.Response:
+    global refused
     for i in range(tries):
         try:
-            r = requests.get(url, headers=UA, timeout=30)
+            if not hasattr(_local, "s"):
+                _local.s = requests.Session()  # reuse connections
+                _local.s.headers.update(UA)
+            _wait_turn()
+            r = _local.s.get(url, timeout=30)
             if r.status_code == 200:
                 return r
             if r.status_code == 404:
                 r.raise_for_status()
+            if r.status_code == 429:
+                refused += 1
+                _local.s.close()  # a refused connection tends to stay refused
+                del _local.s
+                _hold(min(2 ** i / 2, 8))
+                continue
         except requests.HTTPError:
             raise
         except requests.RequestException:
@@ -64,10 +100,12 @@ BSE_EQUITY_GROUPS = {"A", "B", "T", "X", "XT", "M", "MT", "Z", "MS", "R", "ZP"}
 
 
 def bse_only(nse_isins: set[str]) -> pd.DataFrame:
-    """Shares listed on BSE but not on NSE, from the latest BSE bhavcopy (matched by ISIN)."""
+    """Shares listed on BSE but not on NSE, matched by ISIN, from the last few BSE bhavcopies.
+    A bhavcopy holds only what traded that day, so one file would miss thinly traded shares."""
     hdr = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Referer": "https://www.bseindia.com/"}
     day = pd.Timestamp.today().normalize()
-    for _ in range(10):  # walk back over weekends and holidays
+    got = []
+    for _ in range(15):  # walk back over weekends and holidays
         url = f"{BSE}/BhavCopy_BSE_CM_0_0_0_{day:%Y%m%d}_F_0000.CSV"
         try:
             r = requests.get(url, headers=hdr, timeout=30)
@@ -75,12 +113,18 @@ def bse_only(nse_isins: set[str]) -> pd.DataFrame:
                 b = pd.read_csv(io.StringIO(r.text))
                 b = b[b["SctySrs"].isin(BSE_EQUITY_GROUPS) & b["ISIN"].str.startswith("INE") & ~b["ISIN"].isin(nse_isins)]
                 print(f"BSE bhavcopy {day:%Y-%m-%d}: {len(b)} BSE-only shares")
-                return pd.DataFrame({"symbol": b["TckrSymb"].str.strip(), "name": b["FinInstrmNm"].str.strip(),
-                                     "code": b["FinInstrmId"].astype(str), "ex": "BSE",
-                                     "ticker": b["TckrSymb"].str.strip() + ".BO"})
+                got.append(b)
+                if len(got) == 5:
+                    break
         except requests.RequestException as e:
             print("BSE bhavcopy failed", day.date(), e)
         day -= pd.Timedelta(days=1)
+    if got:
+        b = pd.concat(got).drop_duplicates("ISIN")  # newest first, so a renamed share keeps its new symbol
+        print(f"BSE-only shares over {len(got)} sessions: {len(b)}")
+        return pd.DataFrame({"symbol": b["TckrSymb"].str.strip(), "name": b["FinInstrmNm"].str.strip(),
+                             "code": b["FinInstrmId"].astype(str), "ex": "BSE",
+                             "ticker": b["TckrSymb"].str.strip() + ".BO"})
     print("BSE bhavcopy not available; continuing with NSE only")
     return pd.DataFrame(columns=["symbol", "name", "code", "ex", "ticker"])
 
@@ -89,12 +133,11 @@ def universe(include_bse: bool = True) -> pd.DataFrame:
     """All NSE equities in EQ/BE/BZ series, plus BSE-only shares, with NSE sector where published."""
     eq = pd.read_csv(io.StringIO(_get(f"{NSE}/content/equities/EQUITY_L.csv").text))
     eq.columns = [c.strip() for c in eq.columns]
+    all_isins = set(eq["ISIN NUMBER"].str.strip())
     eq = eq[eq["SERIES"].str.strip().isin(["EQ", "BE", "BZ"])]
     df = pd.DataFrame({"symbol": eq["SYMBOL"].str.strip(), "name": eq["NAME OF COMPANY"].str.strip(),
                        "code": "", "ex": "NSE", "ticker": eq["SYMBOL"].str.strip() + ".NS"})
     if include_bse:
-        all_isins = set(pd.read_csv(io.StringIO(_get(f"{NSE}/content/equities/EQUITY_L.csv").text))
-                        .rename(columns=lambda c: c.strip())["ISIN NUMBER"].str.strip())
         bse = bse_only(all_isins)
         bse = bse[~bse["symbol"].isin(set(df["symbol"]))]  # a BSE ticker that clashes with an NSE symbol is skipped
         df = pd.concat([df, bse], ignore_index=True)
@@ -128,8 +171,26 @@ def _yahoo(ticker: str, rng: str) -> pd.DataFrame | None:
         .tz_localize(None)
         .normalize(),
     )
-    df = df.dropna(subset=["close"])
-    return df[~df.index.duplicated(keep="last")]
+    df = _fill_last(df[~df.index.duplicated(keep="last")], r.get("meta") or {})
+    return df.dropna(subset=["close"])
+
+
+def _fill_last(df: pd.DataFrame, meta: dict) -> pd.DataFrame:
+    """Yahoo sometimes leaves the newest daily bar empty or out for hours after the
+    close, while its quote already has the day's numbers. Build the bar from those."""
+    ts, px = meta.get("regularMarketTime"), meta.get("regularMarketPrice")
+    if not ts or not px or df.empty:
+        return df
+    day = pd.Timestamp(ts, unit="s", tz="UTC").tz_convert("Asia/Kolkata").tz_localize(None).normalize()
+    have = df["close"].dropna()
+    if have.empty or day <= have.index[-1]:
+        return df
+    hi, lo = meta.get("regularMarketDayHigh") or px, meta.get("regularMarketDayLow") or px
+    op = df["open"].get(day)
+    if op is None or pd.isna(op):
+        op = min(max(have.iloc[-1], lo), hi)
+    df.loc[day, ["open", "high", "low", "close", "volume"]] = [op, max(hi, px), min(lo, px), px, meta.get("regularMarketVolume") or 0]
+    return df.sort_index()
 
 
 def history(ticker: str, years: int = 6) -> pd.DataFrame | None:
@@ -144,7 +205,8 @@ def history(ticker: str, years: int = 6) -> pd.DataFrame | None:
             return old
         # a split or bonus makes Yahoo re-adjust all history: if the overlap
         # disagrees with the cache, download the full history again
-        both = old["close"].reindex(new.index).dropna()
+        # (the last cached bar is left out: it may be from a half-finished day)
+        both = old["close"].iloc[:-1].reindex(new.index).dropna()
         if len(both) and ((new["close"].reindex(both.index) / both - 1).abs() > 0.01).any():
             new = _yahoo(ticker, f"{years}y")
             if new is None:
@@ -159,8 +221,9 @@ def history(ticker: str, years: int = 6) -> pd.DataFrame | None:
     return df
 
 
-def fetch_all(tickers: dict[str, str], workers: int = 8) -> dict[str, pd.DataFrame]:
-    """symbol -> Yahoo ticker (SYMBOL.NS or SYMBOL.BO); returns symbol -> daily prices."""
+def fetch_all(tickers: dict[str, str], workers: int = 8, on_data=lambda sym, df: None) -> dict[str, pd.DataFrame]:
+    """symbol -> Yahoo ticker (SYMBOL.NS or SYMBOL.BO); returns symbol -> daily prices.
+    on_data runs as each stock arrives, so analysis can overlap the downloads."""
     out: dict[str, pd.DataFrame] = {}
     with ThreadPoolExecutor(workers) as ex:
         futs = {ex.submit(history, t): sym for sym, t in tickers.items()}
@@ -168,6 +231,7 @@ def fetch_all(tickers: dict[str, str], workers: int = 8) -> dict[str, pd.DataFra
             df = f.result()
             if df is not None and len(df) >= 5:  # a week of trading is enough to list it
                 out[futs[f]] = df
+                on_data(futs[f], df)
             if i % 200 == 0:
-                print(f"  fetched {i}/{len(tickers)}")
+                print(f"  fetched {i}/{len(tickers)} ({refused} refused)", flush=True)
     return out

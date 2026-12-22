@@ -14,6 +14,7 @@ so builds only look up symbols that are new.
 from __future__ import annotations
 
 import csv
+import os
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -23,6 +24,8 @@ import requests
 
 ROOT = Path(__file__).resolve().parent.parent
 FILE = ROOT / "data" / "classification.csv"
+# lookups made during a Vercel build are kept here for the next build
+CACHE = Path(os.environ["PRICE_CACHE"]) / "classification.csv" if os.environ.get("PRICE_CACHE") else None
 UA = {"User-Agent": "Mozilla/5.0 (stage-scan-india)"}
 SEARCH = "https://query1.finance.yahoo.com/v1/finance/search"
 
@@ -40,15 +43,20 @@ def _lookup(sym: str, ticker: str | None = None) -> tuple[str, str, str]:
 
 
 def load() -> dict[str, tuple[str, str]]:
-    if not FILE.exists():
-        return {}
-    with FILE.open() as f:
-        return {r["symbol"]: (r["yahoo_sector"], r["yahoo_industry"]) for r in csv.DictReader(f)}
+    out: dict[str, tuple[str, str]] = {}
+    for p in (FILE, CACHE):
+        if p and p.exists():
+            with p.open() as f:
+                for r in csv.DictReader(f):
+                    if r["yahoo_industry"] or r["symbol"] not in out:
+                        out[r["symbol"]] = (r["yahoo_sector"], r["yahoo_industry"])
+    return out
 
 
 def save(data: dict[str, tuple[str, str]]) -> None:
-    FILE.parent.mkdir(parents=True, exist_ok=True)
-    with FILE.open("w", newline="") as f:
+    path = CACHE or FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["symbol", "yahoo_sector", "yahoo_industry"])
         for s in sorted(data):

@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#F2F2F7" id="themecolor">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, noai, noimageai">
+<meta name="build" content="">
 <script src="theme.js"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -16,7 +17,7 @@
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <title>Stage Scan India</title>
 <link rel="stylesheet" href="style.css">
-<script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script defer src="vendor/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
 <header class="top">
@@ -31,7 +32,7 @@
     <a href="#/help">Help</a>
   </nav>
   <form id="search" autocomplete="off">
-    <input id="q" placeholder="Search stocks" aria-label="Search symbol or name" list="symlist">
+    <input id="q" placeholder="Search stocks" aria-label="Search symbol or name">
     <datalist id="symlist"></datalist>
   </form>
   <button id="themeb" class="thb" type="button" aria-label="Switch light or dark theme"></button>
@@ -45,6 +46,6 @@
 </nav>
 <main id="app"><p class="muted pad">Loading…</p></main>
 <footer class="foot">Data: NSE &amp; Yahoo Finance · weekly bars · <span id="asof"></span> · For personal research, not advice. · Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> · <a href="#/help">How it works</a> · <a href="/__logout">Sign out</a></footer>
-<script src="app.js"></script>
+<script defer src="app.js"></script>
 </body>
 </html>
