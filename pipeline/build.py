@@ -298,7 +298,7 @@ def main() -> None:
     with ProcessPoolExecutor(os.cpu_count(), mp_context=multiprocessing.get_context("spawn")) as pool:
         dailies = fetch.fetch_all(dict(zip(uni["symbol"], uni["ticker"])),
                                   on_data=lambda s, d: jobs.append(pool.submit(one_stock, s, meta[s], d, bench_w)))
-        print(f"prices: {len(dailies)} of {len(uni)} stocks", flush=True)
+        print(f"prices: {len(dailies)} of {len(uni)} stocks, {fetch.stats['official']} from the exchanges, the rest from Yahoo", flush=True)
         done = [j.result() for j in jobs]
     weeklies, rows, new_rows = {}, [], []
     for sym, row, w in sorted(done, key=lambda x: x[0]):

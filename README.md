@@ -73,7 +73,7 @@ If the secrets aren't set, the step is skipped.
 - Sectors: NSE index constituent files (Total Market and Microcap 250).
 - Sub-industries: Yahoo Finance's industry for each symbol, saved in `data/classification.csv` (committed, so builds only look up new symbols).
   Stocks outside NSE's index files get the NSE sector most common among stocks in the same sub-industry.
-- Prices: Yahoo Finance (`SYMBOL.NS`, `SYMBOL.BO`), cached in `data/raw/`, or on Vercel in `node_modules/.cache/stage-scan`, which Vercel keeps between builds. Only the newest data is fetched after the first run, and a stock Yahoo refuses to serve keeps its last known prices. BSE-only shares are extended from the official BSE daily files instead, so a normal build stays under Yahoo's limit of about 4,000 requests; they update after the close, not during market hours.
+- Prices: once a stock has cached history, new days come from the official NSE and BSE daily files. In market hours, today's NSE prices come from NSE's live market data server (`pipeline/nse_live.py`, free, no sign-in); BSE-only shares update after the close. Yahoo Finance supplies the first history, indices, stocks with a split, bonus or opening jump over 5%, and everything if the exchange sources fail. The cache is `data/raw/`, or `node_modules/.cache/stage-scan` on Vercel.
 
 ## Run locally
 

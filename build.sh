@@ -6,6 +6,8 @@ export TZ=Asia/Kolkata
 # live there: a stock Yahoo refuses to serve today keeps its last known prices.
 [[ -n "${VERCEL:-}" ]] && export PRICE_CACHE="$PWD/node_modules/.cache/stage-scan"
 .venv/bin/python pipeline/build.py
+# test builds also try the live price source, which is otherwise only used in market hours
+[[ "${VERCEL_ENV:-}" == "preview" ]] && .venv/bin/python pipeline/nse_live.py || true
 
 # Email alerts run on production builds only, when SMTP_HOST is set in the
 # Vercel project. Alert state lives in the private Blob store, so a change is

@@ -9,11 +9,14 @@ import io
 import os
 import threading
 import time
+import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import pandas as pd
 import requests
+
+import nse_live
 
 ROOT = Path(__file__).resolve().parent.parent
 # PRICE_CACHE points at a folder that survives between builds (see build.sh)
@@ -99,15 +102,17 @@ BSE = "https://www.bseindia.com/download/BhavCopy/Equity"
 BSE_EQUITY_GROUPS = {"A", "B", "T", "X", "XT", "M", "MT", "Z", "MS", "R", "ZP"}
 
 
-# BSE-only ticker -> official daily bars from the bhavcopies, oldest first
+# Yahoo ticker -> official daily bars from the NSE and BSE bhavcopies, oldest first
 official: dict[str, list[tuple]] = {}
+stats = {"official": 0}
 
 
 def _from_official(ticker: str, old: pd.DataFrame | None) -> pd.DataFrame | None:
-    """Extend cached prices with the official BSE bars, without asking Yahoo (which
-    blocks a server after about 4,000 requests). Every bar's stated previous close
-    must match the bar before it; after a gap, split or bonus it won't, and the
-    caller downloads the history again."""
+    """Extend cached prices with the official exchange bars, without asking Yahoo (which
+    blocks a server after about 4,000 requests). Every bar's stated previous close must
+    match the bar before it, so a gap in the cache is noticed. The exchanges don't adjust
+    that number for splits or bonuses; those show as an opening jump, so any jump over
+    5% also goes to Yahoo, which re-adjusts the history."""
     bars = official.get(ticker)
     if old is None or not bars:
         return None
@@ -115,8 +120,8 @@ def _from_official(ticker: str, old: pd.DataFrame | None) -> pd.DataFrame | None
     if df.empty:
         return None
     prev = df["close"].iloc[-1]
-    for _, _, _, _, close, _, before in bars:
-        if not before or abs(before / prev - 1) > 0.01:
+    for _, op, _, _, close, _, before in bars:
+        if not before or not op or abs(before / prev - 1) > 0.01 or abs(op / before - 1) > 0.05:
             return None
         prev = close
     new = pd.DataFrame([b[1:6] for b in bars], columns=["open", "high", "low", "close", "volume"],
@@ -138,9 +143,7 @@ def bse_only(nse_isins: set[str]) -> pd.DataFrame:
                 b = pd.read_csv(io.StringIO(r.text))
                 b = b[b["SctySrs"].isin(BSE_EQUITY_GROUPS) & b["ISIN"].str.startswith("INE") & ~b["ISIN"].isin(nse_isins)]
                 print(f"BSE bhavcopy {day:%Y-%m-%d}: {len(b)} BSE-only shares")
-                for x in b.itertuples():
-                    official.setdefault(x.TckrSymb.strip() + ".BO", []).insert(
-                        0, (day, x.OpnPric, x.HghPric, x.LwPric, x.ClsPric, x.TtlTradgVol, x.PrvsClsgPric))
+                _add_official(day, b, ".BO")
                 got.append(b)
                 if len(got) == 5:
                     break
@@ -155,6 +158,47 @@ def bse_only(nse_isins: set[str]) -> pd.DataFrame:
                              "ticker": b["TckrSymb"].str.strip() + ".BO"})
     print("BSE bhavcopy not available; continuing with NSE only")
     return pd.DataFrame(columns=["symbol", "name", "code", "ex", "ticker"])
+
+
+def _add_official(day, b: pd.DataFrame, suffix: str) -> None:
+    for x in b.itertuples():
+        official.setdefault(x.TckrSymb.strip() + suffix, []).insert(
+            0, (day, x.OpnPric, x.HghPric, x.LwPric, x.ClsPric, x.TtlTradgVol, x.PrvsClsgPric))
+
+
+def nse_official() -> None:
+    """Official NSE bars for the last five sessions, plus today's live prices when the
+    closing file is not out yet. Without those, NSE stocks are left to Yahoo, so the
+    site never shows yesterday's prices during market hours."""
+    now = pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None)
+    day, days = now.normalize(), []
+    for _ in range(15):
+        try:
+            res = requests.get(f"{NSE}/content/cm/BhavCopy_NSE_CM_0_0_0_{day:%Y%m%d}_F_0000.csv.zip",
+                               headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}, timeout=30)
+            if res.status_code == 200:
+                z = zipfile.ZipFile(io.BytesIO(res.content))
+                b = pd.read_csv(z.open(z.namelist()[0]))
+                b = b[b["SctySrs"].isin(["EQ", "BE", "BZ"])].drop_duplicates("TckrSymb")
+                _add_official(day, b, ".NS")
+                days.append(day)
+                if len(days) == 5:
+                    break
+        except (requests.RequestException, zipfile.BadZipFile, KeyError) as e:
+            print("NSE bhavcopy failed", day.date(), type(e).__name__)
+        day -= pd.Timedelta(days=1)
+    print("NSE bhavcopies:", ", ".join(f"{d:%d %b}" for d in days) or "none")
+    today = now.normalize()
+    if days and days[0] < today and now.weekday() < 5 and now.hour * 60 + now.minute >= 9 * 60 + 20:
+        live = nse_live.quotes(f"{today:%Y-%m-%d}")
+        for s, q in live.items():
+            if s + ".NS" in official:
+                official[s + ".NS"].append((today, *q))
+        if len(live) < 1000:
+            days = []
+    if not days:
+        for t in [t for t in official if t.endswith(".NS")]:
+            del official[t]
 
 
 def universe(include_bse: bool = True) -> pd.DataFrame:
@@ -229,6 +273,7 @@ def history(ticker: str, years: int = 6) -> pd.DataFrame | None:
     if old is not None and len(old):
         df = _from_official(ticker, old)
         if df is not None:
+            stats["official"] += 1
             df.to_parquet(path)
             return df
         age = (pd.Timestamp.today().normalize() - old.index[-1]).days
@@ -256,6 +301,7 @@ def history(ticker: str, years: int = 6) -> pd.DataFrame | None:
 def fetch_all(tickers: dict[str, str], workers: int = 8, on_data=lambda sym, df: None) -> dict[str, pd.DataFrame]:
     """symbol -> Yahoo ticker (SYMBOL.NS or SYMBOL.BO); returns symbol -> daily prices.
     on_data runs as each stock arrives, so analysis can overlap the downloads."""
+    nse_official()
     out: dict[str, pd.DataFrame] = {}
     with ThreadPoolExecutor(workers) as ex:
         futs = {ex.submit(history, t): sym for sym, t in tickers.items()}

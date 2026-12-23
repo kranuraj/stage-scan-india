@@ -111,6 +111,7 @@ ADINATH,Consumer Cyclical,Textile Manufacturing
 ADISHAKTI,Basic Materials,Steel
 ADITYA,Basic Materials,Steel
 ADITYASP,Consumer Cyclical,Textile Manufacturing
+ADJIA,Technology,Information Technology Services
 ADL,Consumer Cyclical,"Furnishings, Fixtures & Appliances"
 ADMACH,Industrials,Specialty Industrial Machinery
 ADMANUM,Financial Services,Credit Services
@@ -360,6 +361,7 @@ ARMEE,Technology,Information Technology Services
 ARNOLD,Financial Services,Asset Management
 AROGRANITE,Industrials,Building Products & Equipment
 ARROWGREEN,Consumer Cyclical,Packaging & Containers
+ARROWHEAD,Industrials,Specialty Industrial Machinery
 ARSHIYA,Industrials,Integrated Freight & Logistics
 ARSSBL,Financial Services,Financial Conglomerates
 ARTEFACT,Industrials,Engineering & Construction
@@ -658,6 +660,7 @@ BLOIN,Basic Materials,Steel
 BLS,Industrials,Specialty Business Services
 BLSE,Industrials,Specialty Business Services
 BLSPOLY,Industrials,Electrical Equipment & Parts
+BLT,Industrials,Trucking
 BLUECHIP,Financial Services,Capital Markets
 BLUECHIPT,Consumer Cyclical,Textile Manufacturing
 BLUECLOUDS,Technology,Information Technology Services
@@ -667,6 +670,7 @@ BLUEJET,Healthcare,Biotechnology
 BLUESTARCO,Industrials,Building Products & Equipment
 BLUESTONE,Consumer Cyclical,Luxury Goods
 BLUSPRING,Industrials,Specialty Business Services
+BMAL,Basic Materials,Aluminum
 BMBMUMG,Communication Services,Entertainment
 BMW,Basic Materials,Steel
 BMWVENTLTD,Basic Materials,Steel
@@ -837,6 +841,7 @@ CIANAGRO,Consumer Defensive,Packaged Foods
 CIEINDIA,Consumer Cyclical,Auto Parts
 CIFL,Financial Services,Credit Services
 CILSEC,Financial Services,Capital Markets
+CINDHO,Consumer Cyclical,Lodging
 CINDRELL,Financial Services,Credit Services
 CINELINE,Communication Services,Entertainment
 CINEVISTA,Communication Services,Entertainment
@@ -965,6 +970,7 @@ CSURGSU,Healthcare,Medical Instruments & Supplies
 CTCL,Industrials,Metal Fabrication
 CTE,Technology,Information Technology Services
 CTL,Financial Services,Credit Services
+CTLLAB,Healthcare,Diagnostics & Research
 CUB,Financial Services,Banks—Regional
 CUBEXTUB,Basic Materials,Copper
 CUBIFIN,Financial Services,Asset Management
@@ -1031,6 +1037,7 @@ DEEPAKFERT,Basic Materials,Chemicals
 DEEPAKNTR,Basic Materials,Chemicals
 DEEPAKSP,Consumer Cyclical,Textile Manufacturing
 DEEPINDS,Energy,Oil & Gas E&P
+DEFRAIL,Consumer Cyclical,Auto Parts
 DEL,Industrials,Electrical Equipment & Parts
 DELHIVERY,Industrials,Integrated Freight & Logistics
 DELPHIFX,Financial Services,Capital Markets
@@ -1384,6 +1391,7 @@ FUNDVISER,Financial Services,Capital Markets
 FUSION,Financial Services,Credit Services
 FUSIONCX,Industrials,Specialty Business Services
 FUTSOL,Financial Services,Credit Services
+FUTURSEC,Financial Services,Capital Markets
 FXML,Industrials,Building Products & Equipment
 FYNX,Financial Services,Credit Services
 GABRIEL,Consumer Cyclical,Auto Parts
@@ -1674,6 +1682,7 @@ HAVISHA,Consumer Cyclical,Lodging
 HAWAENG,Industrials,Metal Fabrication
 HAWKINCOOK,Consumer Cyclical,"Furnishings, Fixtures & Appliances"
 HAZOOR,Real Estate,Real Estate—Development
+HBEL,,
 HBESD,Consumer Cyclical,Lodging
 HBGHOTELS,Consumer Cyclical,Lodging
 HBLEAS,Financial Services,Capital Markets
@@ -2041,6 +2050,7 @@ JDCABLES,Industrials,Electrical Equipment & Parts
 JENBURPH,Healthcare,Drug Manufacturers—Specialty & Generic
 JETFREIGHT,Industrials,Integrated Freight & Logistics
 JETKINGQ,Consumer Defensive,Education & Training Services
+JETSOLAR,,
 JFL,Consumer Defensive,Packaged Foods
 JGCHEM,Basic Materials,Other Industrial Metals & Mining
 JGTL,Technology,Scientific & Technical Instruments
@@ -2252,6 +2262,7 @@ KJMCFIN,Financial Services,Capital Markets
 KKALPANAIND,Basic Materials,Specialty Chemicals
 KKCL,Consumer Cyclical,Apparel Manufacturing
 KKPLASTICK,Basic Materials,Specialty Chemicals
+KKSHL,Healthcare,Medical Care Facilities
 KKSILK,Consumer Cyclical,Textile Manufacturing
 KLASSROOM,Consumer Defensive,Education & Training Services
 KLBRENG-B,Industrials,Specialty Industrial Machinery
@@ -2394,6 +2405,7 @@ LGBBROSLTD,Consumer Cyclical,Auto Parts
 LGBFORGE,Industrials,Metal Fabrication
 LGEINDIA,Technology,Consumer Electronics
 LGHL,Consumer Cyclical,Luxury Goods
+LGLL,Industrials,Consulting Services
 LGT,Consumer Cyclical,Travel Services
 LIBAS,Consumer Cyclical,Apparel Manufacturing
 LIBERTSHOE,Consumer Cyclical,Footwear & Accessories
@@ -2401,6 +2413,7 @@ LIBORD,Financial Services,Capital Markets
 LIBORDFIN,Financial Services,Credit Services
 LICHSGFIN,Financial Services,Mortgage Finance
 LICI,Financial Services,Insurance—Life
+LIKHAMI,,
 LIKHITHA,Energy,Oil & Gas Equipment & Services
 LIMECHM,Basic Materials,Specialty Chemicals
 LINC,Industrials,Business Equipment & Supplies
@@ -2449,10 +2462,12 @@ LUXURY,Consumer Cyclical,Luxury Goods
 LWSKNIT,Consumer Cyclical,Apparel Manufacturing
 LXCHEM,Basic Materials,Specialty Chemicals
 LYKALABS,Healthcare,Biotechnology
+LYNMC,,
 LYONSCO,Financial Services,Credit Services
 M&M,Consumer Cyclical,Auto Manufacturers
 M&MFIN,Financial Services,Credit Services
 MAANALU,Basic Materials,Aluminum
+MACH,Consumer Cyclical,Lodging
 MACHLTD,Industrials,Specialty Business Services
 MACPLASQ,Consumer Cyclical,Auto Parts
 MACPOWER,Industrials,Specialty Industrial Machinery
@@ -2467,6 +2482,7 @@ MAFATIND,Consumer Cyclical,Textile Manufacturing
 MAFIA,Consumer Cyclical,Apparel Retail
 MAGADSUGAR,Consumer Defensive,Confectioners
 MAGANTR,Financial Services,Credit Services
+MAGENTA,Consumer Cyclical,"Furnishings, Fixtures & Appliances"
 MAGNAELQ,Industrials,Metal Fabrication
 MAGNUM,Basic Materials,Paper & Paper Products
 MAGNUS,Technology,Information Technology Services
@@ -2589,6 +2605,7 @@ MEGASTAR,Consumer Defensive,Packaged Foods
 MEGRISOFT,Technology,Information Technology Services
 MEHAI,Industrials,Conglomerates
 MEHIF,Financial Services,Capital Markets
+MEHSECU,,
 MEHTAHITEC,Industrials,Specialty Industrial Machinery
 MEHUL,Basic Materials,Specialty Chemicals
 MEIL,Industrials,Electrical Equipment & Parts
@@ -2604,6 +2621,7 @@ MERCURYLAB,Healthcare,Drug Manufacturers—Specialty & Generic
 META,Technology,Information Technology Services
 METAINFO,Technology,Software—Infrastructure
 METALCO,Basic Materials,Steel
+METATECH,,
 METHODHUB,Technology,Information Technology Services
 METROBRAND,Consumer Cyclical,Apparel Retail
 METROGLOBL,Industrials,Conglomerates
@@ -2880,6 +2898,7 @@ NINSYS,Technology,Information Technology Services
 NIPPOBATRY,Industrials,Electrical Equipment & Parts
 NIRAJ,Industrials,Engineering & Construction
 NIRAJISPAT,Consumer Cyclical,Apparel Manufacturing
+NIRAVCOM,Basic Materials,Aluminum
 NIRLON,Real Estate,Real Estate Services
 NISMGMT,Industrials,Security & Protection Services
 NISUS,Financial Services,Asset Management
@@ -3070,6 +3089,7 @@ PANKAJPO,Consumer Cyclical,Packaging & Containers
 PANORAMA,Communication Services,Entertainment
 PANSARI,Real Estate,Real Estate—Development
 PANTH,Consumer Cyclical,Luxury Goods
+PAPTECH,,
 PAR,Healthcare,Drug Manufacturers—Specialty & Generic
 PARACABLES,Technology,Communication Equipment
 PARADEEP,Basic Materials,Agricultural Inputs
@@ -3117,6 +3137,7 @@ PBMPOLY,Consumer Cyclical,Textile Manufacturing
 PCBL,Basic Materials,Specialty Chemicals
 PCCOSMA,Consumer Defensive,Household & Personal Products
 PCJEWELLER,Consumer Cyclical,Luxury Goods
+PCL,Consumer Defensive,Farm Products
 PCS,Technology,Information Technology Services
 PDMJEPAPER,Basic Materials,Paper & Paper Products
 PDSL,Industrials,Specialty Business Services
@@ -3295,6 +3316,7 @@ PULSRIN,Financial Services,Asset Management
 PUNJABCHEM,Basic Materials,Chemicals
 PUNJCOMMU,Technology,Communication Equipment
 PURETROP,Consumer Defensive,Food Distribution
+PUROHITCON,Real Estate,Real Estate—Development
 PURPLE,Communication Services,Entertainment
 PURPLEFIN,Financial Services,Credit Services
 PURPLEWAVE,Technology,Information Technology Services
@@ -3388,6 +3410,7 @@ RANJEET,Industrials,Security & Protection Services
 RANJITSE,Financial Services,Credit Services
 RAP,Real Estate,Real Estate—Diversified
 RAPICUT,Industrials,Metal Fabrication
+RAPID,Industrials,Integrated Freight & Logistics
 RAPIDIN,Financial Services,Credit Services
 RASANDIK,Consumer Cyclical,Auto Parts
 RASIELEC,Industrials,Tools & Accessories
@@ -3396,6 +3419,7 @@ RASSIREF,Basic Materials,Building Materials
 RATEGAIN,Technology,Software—Application
 RATHIBAR,Basic Materials,Steel
 RATHIST,Basic Materials,Steel
+RATNABHUMI,Real Estate,Real Estate—Development
 RATNAMANI,Basic Materials,Steel
 RATNAVEER,Basic Materials,Steel
 RAUNAQ,Industrials,Engineering & Construction
@@ -3423,6 +3447,7 @@ RECLTD,Financial Services,Credit Services
 RECODE,Consumer Defensive,Household & Personal Products
 REDINGTON,Technology,Information Technology Services
 REDTAPE,Consumer Cyclical,Footwear & Accessories
+REETECH,Basic Materials,Coking Coal
 REFEX,Energy,Thermal Coal
 REFEXRENEW,Technology,Semiconductors
 REGAAL,Consumer Defensive,Packaged Foods
@@ -3472,6 +3497,7 @@ RHFL,Financial Services,Mortgage Finance
 RHIM,Industrials,Metal Fabrication
 RHL,Consumer Cyclical,Lodging
 RIBATEX,Consumer Cyclical,Textile Manufacturing
+RICHUNV,Financial Services,Capital Markets
 RICOAUTO,Consumer Cyclical,Auto Parts
 RIDDHI,Basic Materials,Agricultural Inputs
 RIDDHICORP,Industrials,Specialty Business Services
@@ -3817,6 +3843,7 @@ SHRADHA,Real Estate,Real Estate—Development
 SHRAJSYNQ,Consumer Cyclical,Textile Manufacturing
 SHRDAIS,Basic Materials,Steel
 SHREDIGCEM,Basic Materials,Building Materials
+SHREE,Industrials,Industrial Distribution
 SHREECEM,Basic Materials,Building Materials
 SHREEGANES,Basic Materials,Agricultural Inputs
 SHREEJISPG,Industrials,Marine Shipping
@@ -3874,7 +3901,9 @@ SIL,Consumer Cyclical,Textile Manufacturing
 SILGO,Consumer Cyclical,Luxury Goods
 SILINV,Financial Services,Asset Management
 SILL,Industrials,Integrated Freight & Logistics
+SILLVERTON,,
 SILVERO,Industrials,Electrical Equipment & Parts
+SILVERPRL,,
 SILVERTUC,Technology,Information Technology Services
 SILVOAK,Consumer Defensive,Beverages—Wineries & Distilleries
 SIMANDHAR,Consumer Cyclical,Luxury Goods
@@ -3926,6 +3955,7 @@ SMARTLINK,Technology,Communication Equipment
 SMARTWORKS,Real Estate,Real Estate Services
 SMAUTO,Consumer Cyclical,Auto Parts
 SMCGLOBAL,Financial Services,Capital Markets
+SMEL,Communication Services,Advertising Agencies
 SMFIL,Consumer Cyclical,Auto Parts
 SMGOLD,Consumer Cyclical,Luxury Goods
 SMLMAH,Consumer Cyclical,Auto Manufacturers
@@ -4167,6 +4197,7 @@ SUYOG,Communication Services,Telecom Services
 SUZLON,Industrials,Specialty Industrial Machinery
 SVAMSOF,Technology,Software—Application
 SVARTCORP,Real Estate,Real Estate Services
+SVATANTRA,,
 SVCIND,Real Estate,Real Estate Services
 SVGLOBAL,Real Estate,Real Estate Services
 SVJ,Basic Materials,Paper & Paper Products
@@ -4264,6 +4295,7 @@ TEAMGTY,Financial Services,Asset Management
 TEAMLEASE,Industrials,Staffing & Employment Services
 TECHKGREEN,Industrials,Consulting Services
 TECHM,Technology,Information Technology Services
+TECHNICHEM,Basic Materials,Specialty Chemicals
 TECHNOCRAF,Industrials,Infrastructure Operations
 TECHNOCRAT,Industrials,Specialty Industrial Machinery
 TECHNOE,Industrials,Engineering & Construction
@@ -4530,6 +4562,7 @@ VAMA,Technology,Information Technology Services
 VAMAWOVEN,Consumer Cyclical,Packaging & Containers
 VAML,Basic Materials,Aluminum
 VAMSHIRU,Basic Materials,Specialty Chemicals
+VANDAN,Consumer Defensive,Farm Products
 VANDU,Consumer Defensive,Farm Products
 VANICOM,Financial Services,Credit Services
 VANS,Technology,Electronic Components
