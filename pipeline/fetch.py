@@ -103,6 +103,9 @@ BSE_EQUITY_GROUPS = {"A", "B", "T", "X", "XT", "M", "MT", "Z", "MS", "R", "ZP"}
 
 
 # Yahoo ticker -> official daily bars from the NSE and BSE bhavcopies, oldest first
+# Vercel keeps a separate cache in each build region, so the restored one can be
+# days old; this many sessions can be caught up without Yahoo
+SESSIONS = 10
 official: dict[str, list[tuple]] = {}
 stats = {"official": 0}
 
@@ -116,6 +119,10 @@ def _from_official(ticker: str, old: pd.DataFrame | None) -> pd.DataFrame | None
     bars = official.get(ticker)
     if old is None or not bars:
         return None
+    # replace at least the last five sessions (so a split Yahoo was late to adjust is
+    # checked again), and more if the cache is older than that
+    first = next((i for i, b in enumerate(bars) if b[0] >= old.index[-1]), len(bars))
+    bars = bars[max(0, min(first, len(bars) - 5)):]
     df = old[old.index < bars[0][0]]
     if df.empty:
         return None
@@ -135,7 +142,7 @@ def bse_only(nse_isins: set[str]) -> pd.DataFrame:
     hdr = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Referer": "https://www.bseindia.com/"}
     day = pd.Timestamp.today().normalize()
     got = []
-    for _ in range(15):  # walk back over weekends and holidays
+    for _ in range(SESSIONS * 2 + 5):  # walk back over weekends and holidays
         url = f"{BSE}/BhavCopy_BSE_CM_0_0_0_{day:%Y%m%d}_F_0000.CSV"
         try:
             r = requests.get(url, headers=hdr, timeout=30)
@@ -145,7 +152,7 @@ def bse_only(nse_isins: set[str]) -> pd.DataFrame:
                 print(f"BSE bhavcopy {day:%Y-%m-%d}: {len(b)} BSE-only shares")
                 _add_official(day, b, ".BO")
                 got.append(b)
-                if len(got) == 5:
+                if len(got) == SESSIONS:
                     break
         except requests.RequestException as e:
             print("BSE bhavcopy failed", day.date(), e)
@@ -167,12 +174,12 @@ def _add_official(day, b: pd.DataFrame, suffix: str) -> None:
 
 
 def nse_official() -> None:
-    """Official NSE bars for the last five sessions, plus today's live prices when the
+    """Official NSE bars for the last ten sessions, plus today's live prices when the
     closing file is not out yet. Without those, NSE stocks are left to Yahoo, so the
     site never shows yesterday's prices during market hours."""
     now = pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None)
     day, days = now.normalize(), []
-    for _ in range(15):
+    for _ in range(SESSIONS * 2 + 5):
         try:
             res = requests.get(f"{NSE}/content/cm/BhavCopy_NSE_CM_0_0_0_{day:%Y%m%d}_F_0000.csv.zip",
                                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}, timeout=30)
@@ -182,7 +189,7 @@ def nse_official() -> None:
                 b = b[b["SctySrs"].isin(["EQ", "BE", "BZ"])].drop_duplicates("TckrSymb")
                 _add_official(day, b, ".NS")
                 days.append(day)
-                if len(days) == 5:
+                if len(days) == SESSIONS:
                     break
         except (requests.RequestException, zipfile.BadZipFile, KeyError) as e:
             print("NSE bhavcopy failed", day.date(), type(e).__name__)

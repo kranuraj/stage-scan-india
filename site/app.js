@@ -5,7 +5,9 @@ const cache = {};
 // the build number in the address lets browsers keep files for good and still get every update at once
 const BUILD = $('meta[name=build]')?.content || '';
 const unpack = (p) => p.c[0].map((_, i) => Object.fromEntries(p.k.map((k, j) => [k, p.c[j][i]])));
-const load = (f) => (cache[f] ??= fetch(`data/${f}${BUILD ? '?v=' + BUILD : ''}`).then(async (r) => {
+// one quick retry, so a single dropped request doesn't break a page or the search box
+const get = async (u) => { const r = await fetch(u).catch(() => null); if (r?.ok || r?.status === 404) return r; await new Promise((z) => setTimeout(z, 1200)); return fetch(u); };
+const load = (f) => (cache[f] ??= get(`data/${f}${BUILD ? '?v=' + BUILD : ''}`).then(async (r) => {
   if (!r.ok) { await checkSignIn(); throw new Error(f); }
   const j = await r.json(); return f === 'stocks.json' ? unpack(j) : j;
 }).catch((e) => { delete cache[f]; throw e; })); // a failed download is tried again next time
