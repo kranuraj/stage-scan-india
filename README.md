@@ -90,40 +90,11 @@ The site is hosted on Vercel as the project `stage-scan-india`, at https://stage
 `vercel.json` makes Vercel run the pipeline as its build step and serve `site/`.
 Every push to `main` redeploys.
 
-**Daily refresh:** `.github/workflows/update.yml` runs Monday to Friday at 10:43, 12:43 and 14:43 IST during market hours and at 18:47 IST after the close, and calls a Vercel deploy hook, so Vercel rebuilds with the latest prices. To set it up once:
+**Daily refresh:** two jobs on [cron-job.org](https://cron-job.org) (free) call a Vercel deploy hook with POST, Monday to Friday, time zone Asia/Kolkata: `43 10,12,14 * * 1-5` in market hours and `47 18 * * 1-5` after the close. GitHub's own timer ran hours late, so it is not used.
 
-1. In Vercel, open the project, go to **Settings → Git → Deploy Hooks**, and create a hook named `daily` for branch `main`. Copy its URL.
-2. In GitHub, go to **Settings → Secrets and variables → Actions → New repository secret**. Name it `VERCEL_DEPLOY_HOOK` and paste the URL as its value.
-3. Test it: in the **Actions** tab, open **Daily update** and click **Run workflow**. A new deployment should appear in Vercel.
+To replace the hook: in Vercel, open **Settings → Git → Deploy Hooks**, create a new one for branch `main`, paste its URL into both cron-job.org jobs, then revoke the old one. Keep the URL private: anyone who has it can start builds.
 
-The same workflow also sends the email alerts, if they are set up.
-
-*For personal research only. Not investment advice.*
-
-## Access and security
-
-- **Password screen.** Visitors see a blurred preview of the site, tick a short
-  "learning only, not advice, no personal data" box and enter a password once;
-  a signed HttpOnly cookie then remembers that browser for a year. Two passwords,
-  both Vercel environment variables (never in the code):
-  - `SITE_PASSWORD`: shared with users. Their watchlists and settings stay in
-    their own browser. Users are signed out every Monday at 00:00 India time
-    and enter the password again.
-  - `ADMIN_PASSWORD`: owner only. Watchlists and settings sync to a private
-    Vercel Blob store (`api/sync.js`) and follow the owner to every device.
-  Changing a password signs out whoever used it and takes effect on the next
-  deployment. "Sign out" is in the footer.
-- **Bots.** `middleware.js` runs before every request and refuses AI crawlers,
-  search bots, scrapers and command-line tools. `robots.txt`, a robots meta tag
-  and an `X-Robots-Tag` header ask every crawler to stay away.
-- **Code and data.** `app.js`, `style.css`, `vendor/` and `data/` are served only
-  to the site's own pages: opening their URLs directly returns 404. The build
-  obfuscates `app.js`. The Python pipeline is never deployed.
-- **Headers.** Strict Content-Security-Policy, no framing, no MIME sniffing,
-  HSTS, same-origin referrer and resource policies.
-
-These raise the bar a lot, but anything a browser shows can, in the end, be read
-by a determined person who has the password.
+For an extra refresh, open the **Actions** tab in GitHub, choose **Manual update** and click **Run workflow**.
 
 ## Staying up to date
 
@@ -132,11 +103,10 @@ by a determined person who has the password.
 - Stocks with fewer than 35 weeks of prices (recent IPOs) are listed in the
   **New listings** scan with their chart, but get no stage until a 30-week MA
   exists; they are kept out of breadth, sector and scan statistics.
-- `.github/workflows/update.yml` (GitHub Actions) rebuilds the site on
-  weekdays at 10:43, 12:43, 14:43 and 18:47 IST (email alerts only outside market hours, so in practice the evening run). `api/refresh.js` can do the same from Vercel Cron if
-  a `crons` entry and a `DEPLOY_HOOK_URL` are added; it is switched off now:
-  through `VERCEL_DEPLOY_HOOK` if that secret exists, otherwise by committing
-  `data/last_refresh.txt` to `main`.
+- cron-job.org rebuilds the site on weekdays at 10:43, 12:43, 14:43 and 18:47 IST
+  (email alerts only outside market hours, so in practice the evening run).
+- `api/refresh.js` can do the same from Vercel Cron if a `crons` entry and a
+  `DEPLOY_HOOK_URL` are added; it is switched off now.
 
 ## Email alerts on Vercel
 

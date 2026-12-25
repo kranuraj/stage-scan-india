@@ -2,8 +2,8 @@
 
 NSE publishes it as an MCP server (JSON-RPC over HTTP, no sign-in), refreshed
 every minute in market hours. One call returns at most 500 stocks by symbol
-prefix, so all of them take about 40 calls. Any problem returns an empty dict
-and the caller uses Yahoo instead.
+prefix, so all of them take about 40 calls. Any problem returns no prices and
+the caller uses Yahoo instead.
 """
 from __future__ import annotations
 
@@ -54,10 +54,11 @@ class _Client:
         return json.loads(res["content"][0]["text"])["stocks"]
 
 
-def quotes(day: str) -> dict[str, tuple]:
-    """symbol -> (open, high, low, last, volume, previous close), only quotes from `day` (YYYY-MM-DD)."""
+def quotes(day: str) -> tuple[str, dict[str, tuple]]:
+    """(newest trading date on the server, symbol -> (open, high, low, last, volume, previous
+    close)), only quotes from `day` (YYYY-MM-DD). The date is "" if the server failed."""
     try:
-        c, out = _Client(), {}
+        c, out, newest = _Client(), {}, ""
         todo = list(string.ascii_uppercase + string.digits)
         while todo:
             p = todo.pop(0)
@@ -65,15 +66,16 @@ def quotes(day: str) -> dict[str, tuple]:
             if len(rows) >= LIMIT:  # cut off: ask again by two letters
                 todo += [p + x for x in string.ascii_uppercase + string.digits + "&-"]
             for x in rows:
+                newest = max(newest, x["latestTimestamp"][:10])
                 if x["latestTimestamp"][:10] == day and x["lastTradedPrice"] and x["openPrice"] and x["series"] in ("EQ", "BE", "BZ"):
                     out[x["symbol"]] = (x["openPrice"], x["highPrice"], x["lowPrice"], x["lastTradedPrice"], x["volume"], x["preClosePrice"])
-        print(f"NSE live: {len(out)} stocks for {day} in {c.n} calls")
-        return out
+        print(f"NSE live: {len(out)} stocks for {day} in {c.n} calls, newest prices from {newest or 'none'}")
+        return newest, out
     except Exception as e:  # noqa: BLE001 - live prices are optional
         print("NSE live prices not available:", type(e).__name__, str(e)[:150])
-        return {}
+        return "", {}
 
 
 if __name__ == "__main__":
-    q = quotes(time.strftime("%Y-%m-%d", time.gmtime(time.time() + 19800)))
+    _, q = quotes(time.strftime("%Y-%m-%d", time.gmtime(time.time() + 19800)))
     print({s: q.get(s) for s in ("RELIANCE", "M&M", "TCS")})

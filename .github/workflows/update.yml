@@ -1,18 +1,10 @@
-name: Daily update
+name: Manual update
 
-# Three times during market hours and once after the close, Vercel rebuilds the site from fresh
-# NSE, BSE and Yahoo data (new listings included):
-#   - with a VERCEL_DEPLOY_HOOK secret, by calling the hook;
-#   - without one, by committing data/last_refresh.txt to main, which Vercel
-#     deploys like any other push.
-# If email is set up, it also builds the data here and emails watchlist alerts.
+# Manual only: "Run workflow" in the Actions tab rebuilds the site on Vercel, by calling the
+# VERCEL_DEPLOY_HOOK secret or, without one, by committing data/last_refresh.txt to main.
+# The timed refreshes come from cron-job.org, because GitHub's own timer ran hours late.
+# If email is set up here, it also builds the data and emails watchlist alerts.
 on:
-  schedule:
-    # Monday to Friday, India time: three refreshes in market hours, then the final one
-    - cron: "13 5 * * 1-5"    # 10:43 IST
-    - cron: "13 7 * * 1-5"    # 12:43 IST
-    - cron: "13 9 * * 1-5"    # 14:43 IST
-    - cron: "17 13 * * 1-5"   # 18:47 IST, after the close
   workflow_dispatch:
 
 permissions:

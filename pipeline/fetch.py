@@ -197,11 +197,12 @@ def nse_official() -> None:
     print("NSE bhavcopies:", ", ".join(f"{d:%d %b}" for d in days) or "none")
     today = now.normalize()
     if days and days[0] < today and now.weekday() < 5 and now.hour * 60 + now.minute >= 9 * 60 + 20:
-        live = nse_live.quotes(f"{today:%Y-%m-%d}")
+        newest, live = nse_live.quotes(f"{today:%Y-%m-%d}")
         for s, q in live.items():
             if s + ".NS" in official:
                 official[s + ".NS"].append((today, *q))
-        if len(live) < 1000:
+        # a holiday: the live server has nothing newer than the last closing file
+        if len(live) < 1000 and newest != f"{days[0]:%Y-%m-%d}":
             days = []
     if not days:
         for t in [t for t in official if t.endswith(".NS")]:
