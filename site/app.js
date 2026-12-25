@@ -5,6 +5,8 @@ const cache = {};
 // the build number in the address lets browsers keep files for good and still get every update at once
 const BUILD = $('meta[name=build]')?.content || '';
 const unpack = (p) => p.c[0].map((_, i) => Object.fromEntries(p.k.map((k, j) => [k, p.c[j][i]])));
+// signed in with the owner password; only decides what is shown, the server checks the real cookie
+const isOwner = () => /(?:^|;\s*)ssi_role=admin(?:;|$)/.test(document.cookie);
 // one quick retry, so a single dropped request doesn't break a page or the search box
 const get = async (u) => { const r = await fetch(u).catch(() => null); if (r?.ok || r?.status === 404) return r; await new Promise((z) => setTimeout(z, 1200)); return fetch(u); };
 const load = (f) => (cache[f] ??= get(`data/${f}${BUILD ? '?v=' + BUILD : ''}`).then(async (r) => {
@@ -249,7 +251,8 @@ function results(rows, opts) {
     const el = $('#' + id); if (!el) return;
     el.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => { resultView = b.dataset.v; localStorage.setItem('ssi.view', resultView); route(); }));
     const mb = el.querySelector('[data-mono]'); if (mb) mb.onclick = () => { mono = !mono; setPref('ssi.mono', mono); route(); };
-    el.querySelector('[data-csv]').onclick = () => {
+    const csvBtn = el.querySelector('[data-csv]');
+    if (csvBtn) csvBtn.onclick = () => {
       const keys = ['s', 'n', 'ind', 'sub', 'wk', 'sc', 'rt', 'c', 'chg', 'chg4', 'chg52', 'dma', 'mrs', 'vr', 'off_hi', 'to'];
       const csv = [keys.join(','), ...rows.map((r) => keys.map((k) => `"${String(r[k] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'stage-scan.csv'; a.click();
@@ -258,7 +261,7 @@ function results(rows, opts) {
   });
   return `<div id="${id}"><div class="row rbar" style="margin-bottom:10px"><span class="muted">${rows.length} stocks</span><div class="spacer"></div>
     <button class="btn ${resultView === 'table' ? 'on' : ''}" data-v="table">▤ Table</button><button class="btn ${resultView === 'charts' ? 'on' : ''}" data-v="charts">▦ Charts</button>
-    ${resultView === 'charts' ? `<button class="btn ${mono ? 'on' : ''}" data-mono>B/W</button>` : ''}<button class="btn" data-csv aria-label="Download CSV">⤓<span> CSV</span></button></div>
+    ${resultView === 'charts' ? `<button class="btn ${mono ? 'on' : ''}" data-mono>B/W</button>` : ''}${isOwner() ? '<button class="btn" data-csv aria-label="Download CSV">⤓<span> CSV</span></button>' : ''}</div>
     ${resultView === 'table' ? table(rows, STOCK_COLS, opts) : `<div class="cgrid">${rows.slice(0, 60).map((r) => `<a class="card mini" href="${link(r.s)}" data-s="${esc(r.s)}">
       <div class="row"><b>${esc(r.s)}</b><span class="muted" style="font-size:12px">${esc((r.n || '').slice(0, 26))}</span><div class="spacer"></div>${badge(r.st, r.sub)}</div>
       <div class="muted" style="font-size:12px">₹${fmt(r.c)} ${pct(r.chg)} · Score ${scoreChip(r.sc)} · RS ${num(r.mrs, 1)}</div><div class="mchart"></div></a>`).join('')}</div>
@@ -761,7 +764,7 @@ function initSearch(stocks) {
    options, theme, recent searches) is copied to private cloud storage and
    restored on the owner's other devices. Everyone else keeps it in this browser. */
 function ownerSync() {
-  if (!/(?:^|;\s*)ssi_role=admin/.test(document.cookie)) return;
+  if (!isOwner()) return;
   const META = 'ssi.__sync', DIRTY = 'ssi.__dirty';
   const ls = window.localStorage, raw = Storage.prototype.setItem, rawDel = Storage.prototype.removeItem;
   const mine = (k) => k.startsWith('ssi.') && !k.startsWith('ssi.__');
